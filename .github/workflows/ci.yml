@@ -1,0 +1,58 @@
+# CI du dépôt plateforme : contrôles hors ligne, sans aucun accès au cluster (aucun
+# identifiant Kubernetes ni ArgoCD n'est fourni à la CI).
+# - rendu de chaque Application (`helm template` du chart OCI épinglé avec ses valeurs) ;
+# - validation des schémas (Kubernetes, ArgoCD, Argo Workflows, CloudNativePG, External
+#   Secrets) ;
+# - recherche de valeurs de secrets ;
+# - style YAML.
+# Mêmes scripts qu'en local (`ci/*.sh`, voir README).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Versions des outils, épinglées pour un résultat reproductible. Helm 3 : la ligne de
+# versions qu'ArgoCD utilise pour rendre les charts.
+env:
+  HELM_VERSION: v3.22.2
+  KUBECONFORM_VERSION: v0.8.0
+  YQ_VERSION: v4.54.3
+  YAMLLINT_VERSION: "1.38.0"
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Installation de Helm
+        uses: azure/setup-helm@v5
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Installation de kubeconform, yq et yamllint
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -sSfL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar -xz -C "$HOME/.local/bin" kubeconform
+          curl -sSfL -o "$HOME/.local/bin/yq" "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64"
+          chmod +x "$HOME/.local/bin/yq"
+          python3 -m pip install --user "yamllint==${YAMLLINT_VERSION}"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Style YAML
+        run: yamllint --strict .
+
+      - name: Recherche de valeurs de secrets
+        run: bash ci/check-secrets.sh
+
+      - name: Rendu hors ligne des Applications
+        run: bash ci/render.sh
+
+      - name: Validation des schémas
+        run: bash ci/kubeconform.sh

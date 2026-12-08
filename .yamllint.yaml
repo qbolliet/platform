@@ -1,0 +1,24 @@
+# Règles yamllint du dépôt : défauts, assouplis pour des manifestes Kubernetes commentés
+extends: default
+
+# Rendus de la CI : générés, non relus
+ignore: |
+  build/
+
+rules:
+  # Lignes longues tolérées : URL, commandes et descriptions dans les commentaires
+  line-length:
+    max: 140
+  # Pas de `---` imposé en tête de fichier (un seul document par fichier le plus souvent)
+  document-start: disable
+  # Commentaires sans espace minimal imposé avant `#` (alignement libre)
+  comments:
+    min-spaces-from-content: 1
+  # Indentation des listes libre (style Kubernetes et style Helm mêlés)
+  indentation:
+    spaces: 2
+    indent-sequences: whatever
+  # Valeurs `on:` des workflows GitHub et `true/false` seuls admis
+  truthy:
+    allowed-values: ["true", "false"]
+    check-keys: false
