@@ -1,0 +1,9 @@
+# Fichiers d'environnement : valeurs de secrets, jamais versionnées
+.env
+.env.*
+*.env
+*.env.*
+.platform-secrets/
+# Sorties locales de la CI (rendus, archives de charts)
+build/
+*.tgz

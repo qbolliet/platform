@@ -1,0 +1,91 @@
+# Valeurs de l'instance ArgoCD du namespace, installée depuis le chart `argo-cd` du
+# catalogue Onyxia (enveloppe d'InseeFrLab autour du chart argo-helm officiel), version
+# épinglée dans la commande d'amorçage :
+#
+#   helm upgrade --install argocd argo-cd \
+#     --repo https://inseefrlab.github.io/helm-charts-automation --version 3.5.0 \
+#     -n user-qbollietdgddi -f bootstrap/argocd/values.yaml
+#
+# Version 3.5.0 de l'enveloppe : chart argo-helm 10.18.4, ArgoCD v3.6.2. Les valeurs du chart
+# officiel se placent sous la clé `argo-cd` ; les autres clés sont celles de l'enveloppe
+# (Ingress, politique réseau, Secret de cluster limité au namespace).
+#
+# Installation namespacée : l'instance ne gère que le namespace où elle tourne. Les CRD
+# d'ArgoCD (Application, AppProject) sont déjà présentes sur le cluster et ne sont pas
+# réinstallées ; aucun ClusterRole ni ClusterRoleBinding n'est créé (droits refusés à un
+# namespace utilisateur, et inutiles pour un seul namespace).
+#
+# Aucune valeur secrète ici : le mot de passe administrateur est tiré au hasard par ArgoCD
+# au premier démarrage (Secret `argocd-initial-admin-secret`), puis changé à l'amorçage.
+
+# Exposition web par l'Ingress du SSP Cloud (facultative). Désactivation : `enabled: false`,
+# l'interface reste alors joignable par `kubectl port-forward svc/argocd-server 8080:443`
+# depuis un service VSCode du namespace.
+ingress:
+  enabled: true
+  tls: true
+  # Classe d'Ingress du SSP Cloud
+  ingressClassName: onyxia
+  # Convention de nommage d'Onyxia pour ce service : <namespace>-argo-cd.<domaine>
+  hostname: user-qbollietdgddi-argo-cd.user.lab.sspcloud.fr
+
+# Route OpenShift : sans objet sur le SSP Cloud
+route:
+  enabled: false
+
+# Secret `argocd-secret` créé vide par l'enveloppe : sans mot de passe fourni, ArgoCD génère
+# sa clé de session et le mot de passe administrateur initial. Une valeur ici serait
+# versionnée en clair : laissée vide à dessein.
+secret:
+  createSecret: true
+  password: ""
+
+argo-cd:
+  # Domaine de l'instance : URL publique inscrite dans la configuration (liens de
+  # l'interface)
+  global:
+    domain: user-qbollietdgddi-argo-cd.user.lab.sspcloud.fr
+
+  # CRD déjà installées sur le cluster (ressources cluster-scoped, hors de portée du
+  # namespace)
+  crds:
+    install: false
+
+  # Aucune ressource cluster-scoped : rôles du contrôleur et du serveur limités au
+  # namespace par les RoleBinding de l'enveloppe
+  createClusterRoles: false
+  createAggregateRoles: false
+
+  # Composants inutiles : authentification par le seul compte administrateur (pas de SSO),
+  # aucune notification, aucun ApplicationSet (Applications déclarées une à une)
+  dex:
+    enabled: false
+  notifications:
+    enabled: false
+  applicationSet:
+    replicas: 0
+
+  configs:
+    cm:
+      # Suivi des ressources par annotation : le label `app.kubernetes.io/instance` posé par
+      # Helm sur les ressources existantes n'est pas interprété comme une appartenance, ce
+      # qui évite les conflits entre Applications et avec les releases Helm du namespace
+      application.resourceTrackingMethod: annotation
+      # Compte administrateur local, seul moyen d'authentification sans SSO
+      admin.enabled: true
+      # Commandes dans les pods depuis l'interface : refusées
+      exec.enabled: false
+
+    # Dépôt OCI des charts des projets, public : déclaré sans identifiants. ArgoCD exige
+    # cette déclaration (`enableOCI`) pour tirer un chart Helm d'un registre OCI.
+    repositories:
+      qbolliet-charts:
+        name: qbolliet-charts
+        type: helm
+        url: ghcr.io/qbolliet/charts
+        enableOCI: "true"
+
+    # Secret `argocd-secret` créé par l'enveloppe (clé `secret` ci-dessus), pas par le chart
+    # officiel
+    secret:
+      createSecret: false

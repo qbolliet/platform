@@ -1,0 +1,12 @@
+# Coordonnées du chart de l'instance ArgoCD, source unique de la commande d'amorçage et du
+# rendu hors ligne de la CI (`ci/render.sh`). Changer de version : modifier ce fichier,
+# vérifier le rendu en CI, puis relancer la commande d'amorçage de `docs/amorcage.md`.
+# Chart du catalogue Onyxia (enveloppe d'InseeFrLab du chart argo-helm officiel)
+repository: https://inseefrlab.github.io/helm-charts-automation
+chart: argo-cd
+# Version 3.5.0 : chart argo-helm 10.18.4, ArgoCD v3.6.2
+version: 3.5.0
+# Nom de la release Helm de l'instance
+releaseName: argocd
+# Namespace de l'instance, seul namespace qu'elle gère
+namespace: user-qbollietdgddi
