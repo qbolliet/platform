@@ -1,0 +1,43 @@
+# Application du backend de trade-analysis : pipeline Kedro ordonnancé par Argo Workflows
+# (WorkflowTemplate `trade-pipeline`, CronWorkflow `trade-pipeline-daily` et
+# `trade-pipeline-weekly`, contrôle de pré-vol), environnement de production `cloud`.
+#
+# Le chart vient du registre OCI du projet, à une version épinglée ; les valeurs
+# d'environnement viennent de ce dépôt (`$values`). Déployer une nouvelle version : une PR
+# qui change `targetRevision` ci-dessous et `image.tag` dans
+# `projects/trade-analysis/values-pipeline-cloud.yaml`.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: trade-analysis-pipeline
+  namespace: user-qbollietdgddi
+  # Aucun finaliseur de suppression en cascade : supprimer l'Application laisse en place
+  # le WorkflowTemplate, les CronWorkflow et les workflows en cours (retour d'urgence vers
+  # Helm possible sans interruption)
+spec:
+  project: platform
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: user-qbollietdgddi
+  sources:
+    # Chart backend publié par le projet (registre OCI, adresse sans préfixe oci://)
+    - repoURL: ghcr.io/qbolliet/charts
+      chart: trade-analysis-pipeline
+      targetRevision: 0.1.0
+      helm:
+        # Nom de la release Helm actuelle de la production : le label
+        # `app.kubernetes.io/instance` et les noms des ressources restent identiques, si
+        # bien que l'Application adopte les ressources existantes sans les recréer
+        releaseName: trade
+        valueFiles:
+          - $values/projects/trade-analysis/values-pipeline-cloud.yaml
+    # Ce dépôt : valeurs d'environnement
+    - repoURL: https://github.com/qbolliet/platform.git
+      targetRevision: main
+      ref: values
+  # Synchronisation manuelle : l'adoption des ressources de la release Helm se fait sous
+  # contrôle, après comparaison du rendu avec la production. Ni synchronisation
+  # automatique ni élagage avant la validation de la bascule.
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false

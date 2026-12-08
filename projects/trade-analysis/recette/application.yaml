@@ -1,0 +1,64 @@
+# Application TEMPORAIRE de recette du backend de trade-analysis, hors application racine :
+# appliquée à la main (`kubectl apply -f projects/trade-analysis/recette/`) avant la bascule
+# de la production, puis supprimée.
+#
+# Recette : même chart et mêmes valeurs que la production, surchargés par `valuesObject`
+# pour tourner à côté d'elle sans rien partager :
+# - environnement Kedro `demo` (périmètre de présentation, catalogues et sorties demo) ;
+# - WorkflowTemplate `trade-pipeline-recette`, CronWorkflow `trade-pipeline-recette-*` et
+#   pré-vol `trade-pipeline-recette-preflight` : noms distincts de la production ;
+# - mutex propre : une exécution de recette ne bloque jamais une exécution de production ;
+# - planifications suspendues : exécutions soumises à la main ;
+# - aucun frontend, aucun secret créé, compte de service `workflow` existant non géré.
+#
+# Seule Application du dépôt à porter le finaliseur de suppression en cascade : sa
+# suppression nettoie tout ce qu'elle a créé. Avant de la supprimer, vérifier qu'elle ne
+# possède aucune ressource partagée (`argocd app resources trade-analysis-recette` : ni
+# Secret, ni ServiceAccount, ni ressource hors `trade-pipeline-recette*`).
+#
+# Étiquette d'image : remplacer `<TAG>` par l'étiquette `sha-<SHA court>` à recetter avant
+# l'application, sans commit, par exemple :
+#   sed 's/<TAG>/sha-1a2b3c4/' projects/trade-analysis/recette/application.yaml | kubectl apply -f -
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: trade-analysis-recette
+  namespace: user-qbollietdgddi
+  finalizers:
+    # Suppression en cascade des ressources créées par la recette
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: user-qbollietdgddi
+  sources:
+    - repoURL: ghcr.io/qbolliet/charts
+      chart: trade-analysis-pipeline
+      targetRevision: 0.1.0
+      helm:
+        # Release distincte de la production (label `app.kubernetes.io/instance`)
+        releaseName: trade-recette
+        # Valeurs de production, puis surcharges de la recette (prioritaires)
+        valueFiles:
+          - $values/projects/trade-analysis/values-pipeline-cloud.yaml
+        valuesObject:
+          kedroEnv: demo
+          image:
+            tag: "<TAG>"
+          workflow:
+            name: trade-pipeline-recette
+            runMutex: trade-pipeline-recette-run
+          schedules:
+            suspend: true
+          serviceAccount:
+            create: false
+          secrets:
+            create: false
+    - repoURL: https://github.com/qbolliet/platform.git
+      targetRevision: main
+      ref: values
+  # Synchronisation manuelle : chaque étape de la recette est déclenchée sous contrôle
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false
