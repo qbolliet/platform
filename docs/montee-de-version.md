@@ -3,6 +3,16 @@
 Déployer une nouvelle version, c'est **une PR dans ce dépôt**. Aucun `helm upgrade`, aucun
 `kubectl apply` sur une ressource d'un projet.
 
+## Version des charts
+
+- Les deux charts d'un projet (backend et frontend) portent toujours la même version, même
+  quand un seul a changé.
+- L'étiquette `charts-vX.Y.Z` du projet porte cette version ; sa CI le vérifie et ne publie
+  rien en cas d'écart.
+- Une étiquette n'est jamais réutilisée : republier, c'est publier une nouvelle version, puis
+  ouvrir une PR dans ce dépôt. Une version réécrite changerait ce qui est déjà déployé sans
+  qu'aucun commit de ce dépôt ne le montre.
+
 ## Backend (`trade-analysis-pipeline`)
 
 1. Le projet publie :
