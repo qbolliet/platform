@@ -6,7 +6,5 @@ repository: https://inseefrlab.github.io/helm-charts-automation
 chart: argo-cd
 # Version 3.5.0 : chart argo-helm 10.18.4, ArgoCD v3.6.2
 version: 3.5.0
-# Nom de la release Helm de l'instance
+# Nom de la release Helm. Le namespace est celui du fichier d'instance
 releaseName: argocd
-# Namespace de l'instance, seul namespace qu'elle gère
-namespace: user-qbollietdgddi

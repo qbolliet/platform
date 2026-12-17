@@ -1,0 +1,11 @@
+# Chart racine de la plateforme (motif « app of apps ») : il lit un fichier d'instance et les
+# dossiers de projet, et en déduit les Applications ArgoCD. Il n'est jamais publié : ArgoCD
+# et la CI le rendent depuis ce dépôt.
+#
+# Il est placé à la racine du dépôt parce que Helm ne lit que les fichiers situés sous le
+# dossier du chart : `instances/` et `projects/` doivent donc s'y trouver.
+apiVersion: v2
+name: platform
+description: Applications ArgoCD d'une instance de plateforme
+type: application
+version: 1.0.0

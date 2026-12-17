@@ -1,0 +1,52 @@
+{{- /*
+Une Application ArgoCD par composant activé : chart publié par le projet, fichiers de valeurs
+du dossier du projet, puis valeurs d'instance (`valuesObject`, prioritaires).
+
+Aucun finaliseur de suppression en cascade : supprimer une Application laisse ses ressources
+en place.
+*/ -}}
+{{- if not .Values.bootstrap }}
+{{- $context := dict }}
+{{- include "platform.context" (dict "root" $ "context" $context) }}
+{{- $instance := $context.instance }}
+{{- range $deployment := $context.deployments }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ $deployment.name }}
+  namespace: {{ $instance.namespace }}
+  labels:
+    platform/project: {{ $deployment.project }}
+    platform/component: {{ $deployment.component }}
+    platform/environment: {{ $deployment.environment }}
+spec:
+  project: {{ $instance.argocd.project }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ $instance.namespace }}
+  sources:
+    - repoURL: {{ $deployment.repository }}
+      chart: {{ $deployment.chart }}
+      targetRevision: {{ $deployment.version | quote }}
+      helm:
+        releaseName: {{ $deployment.release }}
+        {{- with $deployment.valueFiles }}
+        valueFiles:
+          {{- range . }}
+          - $values/{{ . }}
+          {{- end }}
+        {{- end }}
+        {{- with $deployment.instanceValues }}
+        valuesObject:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+    {{- if $deployment.valueFiles }}
+    - repoURL: {{ $instance.git.url }}
+      targetRevision: {{ $instance.git.revision | quote }}
+      ref: values
+    {{- end }}
+  syncPolicy:
+    {{- include "platform.syncPolicy" $deployment | trim | nindent 4 }}
+{{- end }}
+{{- end }}
