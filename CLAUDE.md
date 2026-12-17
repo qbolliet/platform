@@ -1,7 +1,8 @@
 # Règles de travail du dépôt `platform`
 
-Ce dépôt décrit l'état désiré du namespace Onyxia `user-qbollietdgddi`, réconcilié par
-ArgoCD. Il ne contient que du YAML, de la documentation et les scripts de CI de `ci/`.
+Ce dépôt décrit l'état désiré d'une ou de plusieurs instances de plateforme (un namespace
+chacune, `instances/<nom>/instance.yaml`), réconcilié par ArgoCD. Il ne contient que du YAML,
+des gabarits Helm, de la documentation et les scripts de `ci/` et de `bootstrap/`.
 Lire `README.md` (rôle, arborescence, règles) et `docs/` (runbooks) avant toute
 modification.
 
@@ -30,19 +31,28 @@ modification.
 - Lire un secret : clés seulement
   (`-o go-template='{{range $k, $v := .data}}{{$k}} {{end}}'`), jamais `-o yaml` ni
   `jsonpath` sur `.data`.
-- Un nouveau secret attendu s'inscrit dans `bootstrap/secrets.md` : nom, clés, origine,
-  commande de création `--from-env-file` d'un fichier local non versionné.
+- Un nouveau secret attendu s'inscrit dans le `project.yaml` du projet : nom, clés, usage. Il
+  se crée par la procédure de `bootstrap/secrets.md`, depuis un fichier local non versionné.
+
+## Instance et projets
+
+- **Une valeur d'instance ne s'écrit que dans `instances/<nom>/instance.yaml`** : namespace,
+  domaine, bucket, registres, dépôt git, adresses et secrets des services. Partout ailleurs,
+  y compris dans la documentation, elle se lit dans ce fichier ou se désigne par une variable.
+- **`projects/<projet>/` est la copie sans modification** du dossier `deploy/platform/` du
+  projet. Un besoin propre à une instance se règle dans le fichier d'instance ; une correction
+  du dossier se fait dans le dépôt du projet.
 
 ## Applications
 
-- Aucun finaliseur `resources-finalizer.argocd.argoproj.io` hors des Applications de
-  recette (`projects/*/recette/`). Supprimer une Application de production ne doit jamais
-  supprimer ses ressources.
+- Aucun finaliseur `resources-finalizer.argocd.argoproj.io`. Supprimer une Application ne
+  doit jamais supprimer ses ressources.
 - `releaseName` explicite et version de chart exacte (`X.Y.Z`) sur chaque source de chart.
   Étiquette d'image immuable (`sha-…` ou `X.Y.Z`).
-- Le `releaseName` du backend de trade-analysis (`trade`) est celui de la release Helm
-  actuelle de la production : ne pas le changer, les noms des ressources en dépendent.
-- Synchronisation manuelle des Applications de projet jusqu'à la validation de la bascule.
+- Ne pas changer la `release` d'un composant déployé : les noms de ses ressources en
+  dépendent.
+- Synchronisation manuelle par défaut. `automatic` se choisit projet par projet, une fois la
+  première synchronisation validée.
 - Valeurs explicites, découverte par `lookup` désactivée : le rendu ne dépend que du dépôt.
 
 ## Conventions
@@ -56,7 +66,9 @@ modification.
 ## Vérifications avant de proposer un diff
 
 ```bash
-yamllint --strict . && bash ci/check-secrets.sh && bash ci/render.sh && bash ci/kubeconform.sh
+yamllint --strict . && bash ci/check-secrets.sh && bash ci/check-contract.sh \
+  && bash ci/render.sh && bash ci/kubeconform.sh \
+  && bash ci/check-fixtures.sh && bash ci/check-instance-values.sh
 ```
 
 Pour un changement de valeurs ou de version, comparer aussi les rendus de `build/rendered/`
