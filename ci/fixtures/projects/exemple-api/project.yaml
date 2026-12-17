@@ -1,0 +1,26 @@
+# Projet fictif qui expose un catalogue à l'API et apporte son propre frontend
+contractVersion: 1
+name: exemple-api
+components:
+  frontend:
+    chart: {name: exemple-web, version: 1.4.0}
+    requires: [postgresql, api]
+    instanceValues:
+      container: "${registries.images.default}/frontend:1.0.0"
+      public: {fqdn: "${host}", class: "${ingress.className}"}
+environments:
+  prod:
+    components:
+      frontend: {release: exemple-api, host: exemple, valueFiles: [values/prod.yaml]}
+    databases:
+      - {name: exemple_serving, owner: exemple_writer}
+    api:
+      catalogs:
+        exemple:
+          database: exemple_serving
+          dataPath: "s3://${s3.bucket}/exemple/serving/"
+          schemas: [publication]
+roles:
+  - {name: exemple_writer, access: owner}
+secrets:
+  - {name: exemple-postgres-credentials, keys: [PGHOST, PGUSER, PGPASSWORD]}

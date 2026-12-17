@@ -1,0 +1,25 @@
+# Instance fictive minimale : aucun service de la plateforme, un seul projet quelconque
+schemaVersion: 1
+namespace: site-exemple
+domain: web.example.net
+hostPattern: "${name}.${domain}"
+ingress: {className: traefik}
+git:
+  url: https://git.example.net/site/platform.git
+  revision: main
+registries:
+  charts:
+    default: {name: charts-site, url: "https://charts.example.net"}
+  images:
+    default: images.example.net/site
+s3: {bucket: site-exemple, endpoint: s3.example.net, region: eu-central-1}
+argocd: {project: site, rootApplication: site, host: argocd}
+services:
+  postgresql: {mode: disabled}
+  mlflow: {mode: disabled}
+  argo-workflows: {mode: disabled}
+  external-secrets: {mode: disabled}
+  api: {mode: disabled}
+  portal: {mode: disabled}
+projects:
+  exemple-web: {environments: {prod: {imageTag: 2.0.1}}}

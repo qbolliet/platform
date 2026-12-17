@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Validation des schémas, sans accès au cluster : rendus de `ci/render.sh` et manifestes du
-# dépôt (Applications, AppProject, brouillons External Secrets), en mode strict (champ
-# inconnu = erreur).
+# Validation des schémas, sans accès au cluster : rendus de `ci/render.sh` pour chaque instance
+# (Applications, projet ArgoCD, ressources des charts), en mode strict (champ inconnu = erreur).
 #
 # Schémas : Kubernetes à une version fixée, et CRD (ArgoCD et Argo Workflows `argoproj.io`,
 # CloudNativePG `postgresql.cnpg.io`, External Secrets `external-secrets.io`) tirées du
@@ -37,15 +36,12 @@ for kind in "${ARGO_WORKFLOWS_KINDS[@]}"; do
     "https://raw.githubusercontent.com/datreeio/CRDs-catalog/${ARGO_WORKFLOWS_REF}/argoproj.io/${kind}_v1alpha1.json"
 done
 
-# Manifestes du dépôt : tout YAML hors fichiers de valeurs et coordonnées de chart
-mapfile -t manifests < <(find bootstrap apps projects services -name '*.yaml' \
-  ! -name 'values*.yaml' ! -path 'bootstrap/argocd/*' 2>/dev/null | sort)
-# Rendus (hors surcharges `valuesObject` extraites, qui ne sont pas des manifestes)
-mapfile -t rendered < <(find "$RENDERED" -name '*.yaml' ! -name '*.values-object.yaml' | sort)
+# Rendus, hors valeurs extraites (`values/`), qui ne sont pas des manifestes
+mapfile -t rendered < <(find "$RENDERED" -name '*.yaml' ! -path '*/values/*' | sort)
 
 kubeconform -strict -summary -output text \
   -kubernetes-version "$KUBERNETES_VERSION" \
   -schema-location default \
   -schema-location "$LOCAL_SCHEMAS/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
   -schema-location "$CRDS_SCHEMAS" \
-  "${manifests[@]}" "${rendered[@]}"
+  "${rendered[@]}"

@@ -1,10 +1,10 @@
 # CI du dépôt plateforme : contrôles hors ligne, sans aucun accès au cluster (aucun
 # identifiant Kubernetes ni ArgoCD n'est fourni à la CI).
-# - rendu de chaque Application (`helm template` du chart OCI épinglé avec ses valeurs) ;
-# - validation des schémas (Kubernetes, ArgoCD, Argo Workflows, CloudNativePG, External
-#   Secrets) ;
-# - recherche de valeurs de secrets ;
-# - style YAML.
+# - style YAML et recherche de valeurs de secrets ;
+# - conformité des fichiers d'instance et de projet à leurs schémas ;
+# - rendu de chaque instance, réelle ou fictive, et de chacune de ses Applications ;
+# - validation des rendus (Kubernetes, ArgoCD, Argo Workflows) ;
+# - refus attendus, et valeurs d'instance absentes du reste du dépôt.
 # Mêmes scripts qu'en local (`ci/*.sh`, voir README).
 name: ci
 
@@ -23,6 +23,7 @@ env:
   KUBECONFORM_VERSION: v0.8.0
   YQ_VERSION: v4.54.3
   YAMLLINT_VERSION: "1.38.0"
+  JSONSCHEMA_VERSION: "4.23.0"
 
 jobs:
   checks:
@@ -35,14 +36,14 @@ jobs:
         with:
           version: ${{ env.HELM_VERSION }}
 
-      - name: Installation de kubeconform, yq et yamllint
+      - name: Installation de kubeconform, yq, yamllint et jsonschema
         run: |
           mkdir -p "$HOME/.local/bin"
           curl -sSfL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
             | tar -xz -C "$HOME/.local/bin" kubeconform
           curl -sSfL -o "$HOME/.local/bin/yq" "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64"
           chmod +x "$HOME/.local/bin/yq"
-          python3 -m pip install --user "yamllint==${YAMLLINT_VERSION}"
+          python3 -m pip install --user "yamllint==${YAMLLINT_VERSION}" "jsonschema==${JSONSCHEMA_VERSION}"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Style YAML
@@ -51,8 +52,17 @@ jobs:
       - name: Recherche de valeurs de secrets
         run: bash ci/check-secrets.sh
 
-      - name: Rendu hors ligne des Applications
+      - name: Conformité des instances et des projets
+        run: bash ci/check-contract.sh
+
+      - name: Rendu hors ligne de chaque instance
         run: bash ci/render.sh
 
-      - name: Validation des schémas
+      - name: Validation des rendus
         run: bash ci/kubeconform.sh
+
+      - name: Vérifications sur les instances fictives
+        run: bash ci/check-fixtures.sh
+
+      - name: Valeurs d'instance hors de leur fichier
+        run: bash ci/check-instance-values.sh

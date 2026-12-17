@@ -1,0 +1,5 @@
+# Chart fictif mis à la place des services `managed`, dont les charts ne sont pas écrits
+apiVersion: v2
+name: service
+type: application
+version: 0.0.0
