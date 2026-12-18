@@ -9,6 +9,13 @@ domain: user.lab.sspcloud.fr
 hostPattern: "${namespace}-${name}.${domain}"
 ingress:
   className: onyxia
+  # Contrôleurs d'Ingress du SSP Cloud, seuls admis par la NetworkPolicy d'ArgoCD : adresses
+  # qu'Onyxia ajoute à chaque service qu'il lance
+  allowFrom:
+    - ipBlock: {cidr: 10.233.103.0/32}
+    - ipBlock: {cidr: 10.233.111.0/32}
+    - ipBlock: {cidr: 10.233.116.0/32}
+    - ipBlock: {cidr: 10.233.108.0/32}
 
 # Dépôt lu par ArgoCD : seul ce qui y est poussé est déployé
 git:

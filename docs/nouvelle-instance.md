@@ -26,6 +26,7 @@ Pour installer ta propre plateforme, ou une seconde, un seul fichier est à écr
    | Champ | À savoir |
    |---|---|
    | `hostPattern` | les noms d'hôte produits doivent être couverts par le certificat du domaine |
+   | `ingress.allowFrom` | origines du contrôleur d'Ingress, si le cluster isole les pods par des NetworkPolicy ; sur Onyxia, celles des services qu'il lance (`kubectl get networkpolicy -o yaml`) |
    | `git` | adresse et branche de **ta** copie : ArgoCD ne lit qu'elle |
    | `registries` | les registres publics d'origine conviennent pour les projets que tu ne publies pas toi-même |
    | `services` | voir le [choix des services](../services/README.md) |

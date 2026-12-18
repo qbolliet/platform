@@ -18,7 +18,14 @@
       "type": "object",
       "required": ["className"],
       "additionalProperties": false,
-      "properties": {"className": {"$ref": "#/definitions/name"}}
+      "properties": {
+        "className": {"$ref": "#/definitions/name"},
+        "allowFrom": {
+          "description": "Origines du trafic de l'Ingress, au format `from` d'une NetworkPolicy. Requis quand le cluster isole les pods des services exposés.",
+          "type": "array",
+          "items": {"type": "object", "minProperties": 1}
+        }
+      }
     },
     "git": {
       "description": "Dépôt lu par ArgoCD : celui de cette plateforme, ou son miroir.",
