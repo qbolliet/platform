@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Vérifications sur les instances fictives, après `ci/render.sh` :
-# 1. l'API reçoit les catalogues des seuls projets qui en déclarent ;
+# 1. l'API reçoit les catalogues des seuls projets qui en déclarent, avec le secret de lecture
+#    choisi par le projet ;
 # 2. le chart racine refuse les déclarations dangereuses ou incomplètes. Un refus qui cesse de
 #    fonctionner ne se verrait dans aucun rendu réussi.
 #
@@ -16,10 +17,18 @@ failures=0
 
 catalogs="$(yq '.data."values.yaml" | from_yaml | .declarations.catalogs | keys | join(",")' \
   "$RENDERED/autre-hebergeur/resources/service-api.yaml")"
-if [ "$catalogs" = "exemple" ]; then
-  echo "-- API : seul le catalogue déclaré est transmis"
+if [ "$catalogs" = "exemple,forecast_toy_serving" ]; then
+  echo "-- API : seuls les catalogues déclarés sont transmis"
 else
-  echo "ERREUR: catalogues transmis à l'API : '$catalogs', attendu 'exemple'" >&2
+  echo "ERREUR: catalogues transmis à l'API : '$catalogs', attendu 'exemple,forecast_toy_serving'" >&2
+  failures=$((failures + 1))
+fi
+reader="$(yq '.data."values.yaml" | from_yaml | .declarations.catalogs.forecast_toy_serving.postgres.existingSecret' \
+  "$RENDERED/autre-hebergeur/resources/service-api.yaml")"
+if [ "$reader" = "forecast-toy-reader-password" ]; then
+  echo "-- API : compte de lecture du projet transmis"
+else
+  echo "ERREUR: secret de lecture transmis à l'API : '$reader', attendu 'forecast-toy-reader-password'" >&2
   failures=$((failures + 1))
 fi
 
@@ -55,6 +64,17 @@ refuses "composant inconnu du projet" \
   '.projects.exemple-web.environments.prod = {"imageTag": "1.0.0", "components": ["inconnu"]}' 'composant absent'
 refuses "nom d'hôte pris deux fois" \
   '.services.api.host = "trade"' "Nom d'hôte trade déclaré deux fois"
+# Projet fictif dont l'API lirait avec le compte d'écriture, écrit le temps du contrôle
+mkdir -p "$TREE/projects/refus-api"
+yq '.name = "refus-api"
+  | .roles[0].passwordSecret = "exemple-writer-password"
+  | .environments.prod.api.catalogs.exemple.postgres = {"existingSecret": "exemple-writer-password"}' \
+  "$TREE/projects/exemple-api/project.yaml" > "$TREE/projects/refus-api/project.yaml"
+cp -r "$TREE/projects/exemple-api/values" "$TREE/projects/refus-api/"
+refuses "API lisant avec le compte d'écriture" \
+  'del(.projects.exemple-api) | .projects.refus-api.environments.prod = {}' \
+  'secret de lecture ni rôle access: read ni secret déclaré, exemple-writer-password'
+rm -rf "$TREE/projects/refus-api"
 # Chart écarté le temps du contrôle, puis remis : ce script se relance sans nouveau rendu
 mv "$TREE/services/api/Chart.yaml" "$TREE/services/api/Chart.absent"
 refuses "service managed sans chart" '.' "services/api/Chart.yaml n'existe pas encore"

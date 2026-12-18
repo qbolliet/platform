@@ -29,6 +29,10 @@ projects:
   exemple-api:
     environments:
       prod: {}
+  # Projet généré par le template armature, déclaration copiée sans retouche
+  forecast-toy:
+    environments:
+      cloud: {imageTag: 0.1.0}
   trade-analysis:
     environments:
       cloud: {imageTag: 1.2.3}
