@@ -1,0 +1,96 @@
+{{- /*
+Droits des rôles `access: read` : lecture seule des bases de leur projet. La ressource Database
+ne gère pas les droits, et le rôle prédéfini `pg_read_all_data` ouvrirait toutes les bases, y
+compris celles de MLflow et des autres projets.
+
+Un Job par rôle propriétaire, connecté avec ce rôle : il accorde les droits sur les objets
+existants, et des droits par défaut sur ceux qu'il créera (tables d'un catalogue écrites plus
+tard, bases restaurées sous ce rôle). Relancé après chaque synchronisation ; idempotent.
+*/ -}}
+{{- $roles := (include "postgresql.roles" . | fromJson).roles -}}
+{{- $databases := (include "postgresql.databases" . | fromJson).databases -}}
+{{- range $owner := $roles }}
+{{- if eq $owner.access "owner" }}
+{{- $readers := list }}
+{{- range $role := $roles }}
+{{- if and (eq $role.project $owner.project) (eq $role.access "read") }}
+{{- $readers = append $readers $role.name }}
+{{- end }}
+{{- end }}
+{{- $owned := list }}
+{{- range $database := $databases }}
+{{- if eq $database.owner $owner.name }}
+{{- $owned = append $owned $database.name }}
+{{- end }}
+{{- end }}
+{{- if and $readers $owned }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-grants-%s" $.Release.Name ($owner.name | replace "_" "-") }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "postgresql.labels" $ | nindent 4 }}
+    platform/project: {{ $owner.project }}
+  annotations:
+    # Après chaque synchronisation réussie, une fois le Cluster et les bases prêts. Le Job
+    # précédent est supprimé avant la création du suivant ; le dernier reste, pour ses journaux
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: {{ $.Values.grants.backoffLimit }}
+  template:
+    metadata:
+      labels:
+        {{- include "postgresql.labels" $ | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: grants
+          image: {{ include "postgresql.image" $ }}
+          env:
+            - {name: PGHOST, value: {{ printf "%s-rw" $.Release.Name }}}
+            - {name: PGSSLMODE, value: require}
+            - name: PGUSER
+              valueFrom: {secretKeyRef: {name: {{ $owner.passwordSecret }}, key: username}}
+            - name: PGPASSWORD
+              valueFrom: {secretKeyRef: {name: {{ $owner.passwordSecret }}, key: password}}
+          command: [sh, -ec]
+          args:
+            - |
+              {{- range $database := $owned }}
+              psql -X -q -v ON_ERROR_STOP=1 -d {{ $database }} <<'SQL'
+              {{- range $reader := $readers }}
+              GRANT CONNECT ON DATABASE "{{ $database }}" TO "{{ $reader }}";
+              ALTER DEFAULT PRIVILEGES GRANT USAGE ON SCHEMAS TO "{{ $reader }}";
+              ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO "{{ $reader }}";
+              ALTER DEFAULT PRIVILEGES GRANT SELECT ON SEQUENCES TO "{{ $reader }}";
+              DO $$
+              DECLARE s name;
+              BEGIN
+                FOR s IN SELECT nspname FROM pg_namespace
+                         WHERE has_schema_privilege(current_user, oid, 'CREATE')
+                           AND nspname NOT LIKE 'pg\_%' AND nspname <> 'information_schema'
+                LOOP
+                  EXECUTE format('GRANT USAGE ON SCHEMA %I TO %I', s, '{{ $reader }}');
+                  EXECUTE format('GRANT SELECT ON ALL TABLES IN SCHEMA %I TO %I', s, '{{ $reader }}');
+                END LOOP;
+              END
+              $$;
+              {{- end }}
+              SQL
+              echo "droits de lecture accordés : {{ $database }}"
+              {{- end }}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+{{- end }}
+{{- end }}
+{{- end }}

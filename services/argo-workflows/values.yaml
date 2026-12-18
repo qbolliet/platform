@@ -1,0 +1,30 @@
+# Valeurs transmises par l'application racine, à ne pas renseigner ici : `platform`.
+platform: {}
+
+# Version mineure du contrôleur épinglé : `services.argo-workflows.version` du fichier
+# d'instance doit la dire, car les charts des projets en déduisent la forme des CronWorkflow
+controllerVersion: "3.6"
+
+# Chart argo-helm, en dépendance
+argo-workflows:
+  # Rôles et liaisons limités au namespace : aucune ressource cluster-scoped, que l'AppProject
+  # refuse et que les droits du namespace ne permettent pas de créer
+  singleNamespace: true
+  crds:
+    install: false
+  createAggregateRoles: false
+  # Contrôleur seul : aucune interface web, l'état des workflows se lit par kubectl et ArgoCD
+  server:
+    enabled: false
+  # Compte des workflows créé par ce chart-ci (`templates/`), sous le nom fixé par l'instance
+  workflow:
+    serviceAccount:
+      create: false
+    rbac:
+      create: false
+  controller:
+    clusterWorkflowTemplates:
+      enabled: false
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {memory: 512Mi}

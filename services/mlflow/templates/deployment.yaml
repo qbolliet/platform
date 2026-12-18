@@ -1,0 +1,99 @@
+{{- $service := include "mlflow.service" . | fromYaml -}}
+{{- $postgresql := get .Values.platform.services "postgresql" -}}
+{{- $s3 := .Values.platform.s3 -}}
+{{- $internal := printf "%s.%s.svc" .Release.Name .Release.Namespace -}}
+{{- $hosts := list .Release.Name (printf "%s:*" .Release.Name) $internal (printf "%s:*" $internal) (printf "%s.cluster.local:*" $internal) "localhost:*" -}}
+{{- with .Values.platform.host }}{{ $hosts = append $hosts . }}{{ end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mlflow.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "mlflow.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "mlflow.labels" . | nindent 8 }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: mlflow
+          image: {{ printf "%s:%s@%s" .Values.image.repository .Values.image.tag .Values.image.digest }}
+          ports:
+            - {name: http, containerPort: {{ .Values.port }}}
+          env:
+            - {name: HOME, value: /tmp}
+            # Rôle PostgreSQL du serveur, propriétaire de ses deux bases
+            - {name: DB_HOST, value: {{ $postgresql.address }}}
+            - name: DB_USER
+              valueFrom: {secretKeyRef: {name: {{ $service.databaseSecret }}, key: username}}
+            - name: DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ $service.databaseSecret }}, key: password}}
+            # Compte administrateur, créé au premier démarrage sur une base de comptes vide
+            - name: MLFLOW_AUTH_ADMIN_USERNAME
+              valueFrom: {secretKeyRef: {name: {{ $service.secretName }}, key: username}}
+            - name: MLFLOW_AUTH_ADMIN_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ $service.secretName }}, key: password}}
+            # Clé de session fixe : tirée au hasard, elle changerait à chaque redémarrage
+            - name: MLFLOW_FLASK_SERVER_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: {{ $service.secretName }}, key: flask-secret-key}}
+            - {name: MLFLOW_AUTH_CONFIG_PATH, value: /tmp/mlflow/basic_auth.ini}
+            # Artefacts servis par le serveur : seuls ses pods ont besoin des clés S3
+            - {name: MLFLOW_S3_ENDPOINT_URL, value: {{ printf "https://%s" $s3.endpoint | quote }}}
+            - {name: AWS_DEFAULT_REGION, value: {{ $s3.region | quote }}}
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom: {secretKeyRef: {name: {{ $s3.secretName }}, key: AWS_ACCESS_KEY_ID}}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: {{ $s3.secretName }}, key: AWS_SECRET_ACCESS_KEY}}
+            # Hôtes admis par la protection contre le rebond DNS : Service interne et, s'il est
+            # exposé, nom public. La liste remplace celle par défaut ; les sondes de santé
+            # n'y sont pas soumises
+            - name: MLFLOW_SERVER_ALLOWED_HOSTS
+              value: {{ join "," $hosts | quote }}
+            {{- with .Values.platform.host }}
+            # Interface publique : ses requêtes d'écriture portent son origine, refusée sinon
+            - {name: MLFLOW_SERVER_CORS_ALLOWED_ORIGINS, value: {{ printf "https://%s" . | quote }}}
+            {{- end }}
+          # Adresses de connexion composées au démarrage, hors de la spécification et des
+          # arguments du processus : elles contiennent le mot de passe du rôle
+          command: [sh, -ec]
+          args:
+            - |
+              umask 077
+              mkdir -p /tmp/mlflow
+              printf '[mlflow]\ndefault_permission = %s\ndatabase_uri = postgresql://%s:%s@%s:5432/%s\nauthorization_function = mlflow.server.auth:authenticate_request_basic_auth\n' \
+                {{ .Values.defaultPermission | quote }} "$DB_USER" "$DB_PASSWORD" "$DB_HOST" {{ .Values.databases.auth | quote }} \
+                > "$MLFLOW_AUTH_CONFIG_PATH"
+              export MLFLOW_BACKEND_STORE_URI="postgresql://$DB_USER:$DB_PASSWORD@$DB_HOST:5432/{{ .Values.databases.tracking }}"
+              unset DB_PASSWORD
+              exec mlflow server --host 0.0.0.0 --port {{ .Values.port }} --workers {{ .Values.workers }} \
+                --app-name basic-auth \
+                --serve-artifacts --artifacts-destination {{ printf "s3://%s/%s" $s3.bucket .Values.artifactsPrefix | quote }}
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}

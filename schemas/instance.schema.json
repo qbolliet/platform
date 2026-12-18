@@ -71,7 +71,8 @@
       "properties": {
         "bucket": {"type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"},
         "endpoint": {"description": "Point d'accès, sans https://.", "$ref": "#/definitions/host"},
-        "region": {"type": "string", "minLength": 1}
+        "region": {"type": "string", "minLength": 1},
+        "secretName": {"description": "Secret des clés S3 lues par les services managed (sauvegardes, artefacts), aux clés AWS_ACCESS_KEY_ID et AWS_SECRET_ACCESS_KEY.", "$ref": "#/definitions/name"}
       }
     },
     "argocd": {
@@ -146,6 +147,8 @@
         "version": {"description": "Version du service, quand les charts en dépendent.", "type": "string", "minLength": 1},
         "serviceAccount": {"description": "Compte de service fourni par le service.", "$ref": "#/definitions/name"},
         "host": {"description": "Nom court d'exposition web d'un service managed.", "$ref": "#/definitions/name"},
+        "storage": {"description": "Taille du volume d'un service managed avec état (quantité Kubernetes).", "type": "string", "pattern": "^[0-9]+(Mi|Gi|Ti)$"},
+        "databaseSecret": {"description": "Secret du rôle PostgreSQL d'un service managed, au format kubernetes.io/basic-auth.", "$ref": "#/definitions/name"},
         "sync": {"description": "Synchronisation d'un service managed. Défaut : manual.", "enum": ["manual", "automatic"]}
       },
       "if": {"properties": {"mode": {"const": "external"}}},

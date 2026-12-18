@@ -9,8 +9,8 @@ une instance peut n'en avoir aucun.
 | `external` | il existe hors de ce dépôt ; la plateforme en transmet seulement les coordonnées | `address`, `secretName` ou `version` |
 | `disabled` | il n'existe pas ; un composant qui l'exige fait échouer le rendu | — |
 
-**Aucun chart n'est encore écrit** : `managed` échoue au rendu, avec un message explicite, tant
-que `services/<nom>/Chart.yaml` n'existe pas.
+Charts écrits : `postgresql`, `mlflow` et `argo-workflows`. Pour les autres, `managed` échoue au
+rendu, avec un message explicite, tant que `services/<nom>/Chart.yaml` n'existe pas.
 
 ## Choisir
 

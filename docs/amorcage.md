@@ -89,6 +89,11 @@ kubectl apply -n "$NS" -f /tmp/racine.yaml
 La racine se synchronise seule. Elle ne crée que des objets Application : ceux des environnements
 `manual` ne déploient rien tant que leur synchronisation n'est pas demandée.
 
+L'`AppProject` admet aussi les dépôts des dépendances des charts de services `managed`
+(`dependencies` de `services/<nom>/Chart.yaml`). Il ne fait pas partie de ce que la racine
+synchronise : **relancer cette étape** après le commit qui active un tel service ou qui change
+une dépendance, sans quoi ArgoCD refuse de rendre le chart.
+
 ## 4. Vérifications (lecture seule)
 
 ```bash

@@ -1,0 +1,15 @@
+# Service Argo Workflows de la plateforme : un contrôleur limité au namespace, partagé par les
+# projets, et le compte sous lequel tournent leurs workflows. Rendu par ArgoCD depuis ce dépôt
+# (Application `service-argo-workflows`), jamais publié. Les CRD sont déjà installées sur le
+# cluster : les installer demande des droits hors du namespace.
+apiVersion: v2
+name: argo-workflows
+description: Contrôleur Argo Workflows namespacé et compte des workflows
+type: application
+version: 1.0.0
+dependencies:
+  # Chart 0.45.20 : contrôleur v3.6.10, version de l'ancien service, que les CronWorkflow
+  # des projets supposent (`schedules`, `synchronization.mutex`)
+  - name: argo-workflows
+    version: 0.45.20
+    repository: https://argoproj.github.io/argo-helm

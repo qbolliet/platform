@@ -1,0 +1,64 @@
+{{- /*
+Cluster partagé. Son Service d'écriture `<release>-rw` est l'adresse que le fichier d'instance
+transmet aux projets (`services.postgresql.address`).
+*/ -}}
+{{- $service := include "postgresql.service" . | fromYaml -}}
+{{- $roles := (include "postgresql.roles" . | fromJson).roles -}}
+{{- $s3 := .Values.platform.s3 -}}
+{{- $s3Secret := include "postgresql.s3Secret" . -}}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "postgresql.labels" . | nindent 4 }}
+spec:
+  instances: {{ .Values.instances }}
+  imageName: {{ include "postgresql.image" . }}
+  # Aucun compte superutilisateur exposé : les rôles des projets et de MLflow suffisent, et
+  # l'opérateur administre le serveur par le socket local
+  enableSuperuserAccess: false
+  storage:
+    size: {{ $service.storage }}
+    # Agrandissement du volume en place, sans recréer l'instance
+    resizeInUseVolumes: true
+  resources:
+    {{- toYaml .Values.resources | nindent 4 }}
+  # Rôles déclarés par les projets (et MLflow) : mot de passe lu dans `passwordSecret`, au
+  # format kubernetes.io/basic-auth. `access` ne se traduit pas ici : la propriété des bases
+  # vient des ressources Database, la lecture seule du Job des droits
+  managed:
+    roles:
+      {{- range $role := $roles }}
+      - name: {{ $role.name }}
+        ensure: present
+        login: true
+        inherit: true
+        connectionLimit: {{ $role.connectionLimit | default -1 }}
+        passwordSecret:
+          name: {{ $role.passwordSecret }}
+        comment: {{ printf "%s, accès %s" $role.project $role.access | quote }}
+      {{- end }}
+  # Sauvegarde continue vers le bucket de l'instance : archivage des WAL et sauvegardes de base.
+  # Archivage intégré à l'opérateur plutôt que plugin Barman Cloud : la ressource ObjectStore
+  # du plugin n'est accordée ni au rôle `admin` du namespace ni à ArgoCD. Cet archivage est
+  # retiré en CloudNativePG 1.31.0 : passer au plugin avant que le cluster y monte
+  backup:
+    retentionPolicy: {{ .Values.backup.retention | quote }}
+    barmanObjectStore:
+      # Le nom du serveur (celui du Cluster) s'ajoute au chemin ; barman refuse d'archiver
+      # dans un chemin déjà utilisé par un autre serveur
+      destinationPath: {{ printf "s3://%s/%s" $s3.bucket .Values.backup.prefix }}
+      endpointURL: {{ printf "https://%s" $s3.endpoint }}
+      s3Credentials:
+        accessKeyId:
+          name: {{ $s3Secret }}
+          key: AWS_ACCESS_KEY_ID
+        secretAccessKey:
+          name: {{ $s3Secret }}
+          key: AWS_SECRET_ACCESS_KEY
+      wal:
+        compression: gzip
+      data:
+        compression: gzip

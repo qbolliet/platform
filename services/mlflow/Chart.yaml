@@ -1,0 +1,13 @@
+# Service MLflow de la plateforme : un serveur de suivi partagé, sans état propre (métadonnées
+# dans PostgreSQL, artefacts sur le bucket de l'instance). Rendu par ArgoCD depuis ce dépôt
+# (Application `service-mlflow`), jamais publié.
+#
+# Chart écrit ici plutôt que repris d'un dépôt public : les charts publiés tirent au hasard la
+# clé de session à chaque rendu (`lookup`, `randAlphaNum`), ce qui la changerait à chaque
+# synchronisation d'ArgoCD. Ici tout vient de secrets existants.
+apiVersion: v2
+name: mlflow
+description: Serveur de suivi MLflow partagé, authentification de base, artefacts sur S3
+type: application
+version: 1.0.0
+appVersion: "3.17.2"

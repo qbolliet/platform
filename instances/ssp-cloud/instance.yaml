@@ -33,6 +33,9 @@ s3:
   bucket: qbollietdgddi
   endpoint: minio.lab.sspcloud.fr
   region: us-east-1
+  # Clés permanentes d'un compte de service du stockage, lues par les services managed :
+  # sauvegardes de PostgreSQL, artefacts de MLflow
+  secretName: platform-s3-credentials
 
 argocd:
   project: platform
@@ -40,24 +43,32 @@ argocd:
   host: argo-cd
 
 # Services partagés : `managed` (déployé par `services/<nom>/`), `external` (fourni hors de ce
-# dépôt) ou `disabled`. PostgreSQL, MLflow et Argo Workflows sont aujourd'hui des services
-# lancés depuis l'interface d'Onyxia.
+# dépôt) ou `disabled`. Les anciens services lancés depuis Onyxia restent en place, hors de ce
+# fichier, jusqu'à leur retrait.
 services:
   postgresql:
-    mode: external
-    # Secret de découverte du service Onyxia. L'adresse n'est pas relevée ici : les projets
-    # la lisent dans leur propre secret (`PGHOST`)
-    secretName: discoverable-postgresql-cnpg-82431
+    mode: managed
+    # Service d'écriture du Cluster, que les projets reçoivent dans leur secret (`PGHOST`)
+    address: postgresql-rw
+    # Volume des données : métadonnées des catalogues DuckLake complets de la production, et
+    # WAL en attente d'archivage. Agrandissable en place
+    storage: 20Gi
   mlflow:
-    mode: external
+    mode: managed
     # Adresse interne au cluster, joignable par les pods du namespace
-    address: http://mlflow-284750
-    secretName: discoverable-mlflow-284750
+    address: http://mlflow:5000
+    # Interface web, derrière l'authentification de MLflow
+    host: mlflow
+    # Compte administrateur et clé de session du serveur, recopiés dans le secret MLflow de
+    # chaque projet
+    secretName: mlflow-admin
+    # Rôle PostgreSQL du serveur (bases `mlflow` et `mlflow_auth`)
+    databaseSecret: mlflow-database
   argo-workflows:
-    mode: external
+    mode: managed
     # Version mineure du contrôleur : elle décide de la forme des CronWorkflow
     version: "3.6"
-    # Compte créé par le service Onyxia, que les projets utilisent sans le gérer
+    # Compte sous lequel tournent les pods des workflows, créé par le service
     serviceAccount: workflow
   external-secrets: {mode: disabled}
   api: {mode: disabled}

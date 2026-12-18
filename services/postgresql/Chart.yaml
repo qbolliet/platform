@@ -1,0 +1,9 @@
+# Service PostgreSQL de la plateforme : un Cluster CloudNativePG partagé par les projets, ses
+# rôles, ses bases et ses sauvegardes. Rendu par ArgoCD depuis ce dépôt (Application
+# `service-postgresql`), jamais publié. L'opérateur est installé sur le cluster, hors de ce
+# dépôt : son installation demande des droits hors du namespace.
+apiVersion: v2
+name: postgresql
+description: Cluster CloudNativePG partagé, rôles et bases des projets, sauvegardes vers S3
+type: application
+version: 1.0.0

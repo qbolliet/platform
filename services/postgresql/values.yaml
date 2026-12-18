@@ -1,0 +1,43 @@
+# Valeurs transmises par l'application racine, à ne pas renseigner ici :
+# - platform : instance (namespace, s3, services…), lue dans `instances/<nom>/instance.yaml` ;
+# - declarations : bases et rôles demandés par les projets activés.
+platform: {}
+declarations:
+  databases: []
+  roles: []
+
+# Version majeure 17 : au plus celle de `pg_dump` dans les images des projets, car un client
+# refuse de sauvegarder un serveur plus récent que lui. Variante `system` : seule à embarquer
+# barman-cloud, qu'utilise l'archivage intégré à l'opérateur. Étiquette datée et condensat :
+# image immuable, changée seulement par un commit.
+image:
+  repository: ghcr.io/cloudnative-pg/postgresql
+  tag: 17.12-202612140810-system-trixie
+  digest: sha256:77d53da7ca4eb23b05f287b7976f3228e7e1b8fbbfe6767ba21cc16e9fe79c7d
+
+# Une instance : les métadonnées des catalogues se reconstruisent depuis la sauvegarde, et un
+# second nœud doublerait le stockage pour une disponibilité dont aucun projet n'a besoin
+instances: 1
+resources:
+  requests: {cpu: 250m, memory: 1Gi}
+  limits: {memory: 4Gi}
+
+backup:
+  # Préfixe des sauvegardes (WAL et sauvegardes de base) dans le bucket de l'instance
+  prefix: platform/postgresql
+  # Sauvegarde de base quotidienne à 2 h UTC. Format à six champs, secondes en tête
+  schedule: "0 0 2 * * *"
+  # Durée de conservation : sauvegardes de base et WAL nécessaires à leur restauration
+  retention: 30d
+
+# Rôle et bases de MLflow, créés quand le service MLflow est `managed`. Base séparée pour les
+# comptes de l'authentification, dont les migrations sont indépendantes de celles du suivi
+mlflow:
+  role: mlflow
+  databases: [mlflow, mlflow_auth]
+  connectionLimit: 20
+
+# Job des droits du rôle de lecture : relancé après chaque synchronisation, il attend que le
+# Cluster accepte les connexions (essais espacés, jusqu'à une demi-heure environ)
+grants:
+  backoffLimit: 10
