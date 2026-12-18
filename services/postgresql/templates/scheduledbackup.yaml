@@ -1,0 +1,23 @@
+{{- /*
+Sauvegarde de base quotidienne, vers la destination déclarée dans le Cluster. La restauration
+se décrit dans le README de ce service.
+*/ -}}
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ .Release.Name }}-daily
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "postgresql.labels" . | nindent 4 }}
+  annotations:
+    # Après le Cluster en bonne santé : une sauvegarde lancée avant échouerait
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  # Première sauvegarde dès la création : la restauration se vérifie sans attendre la nuit
+  immediate: true
+  # Sauvegardes rattachées à la planification : visibles sous l'Application, jamais élaguées
+  backupOwnerReference: self
+  cluster:
+    name: {{ .Release.Name }}
+  method: barmanObjectStore

@@ -24,9 +24,9 @@ findings=0
 # ni nom de dépôt : elle couvre les autres dépôts du même compte.
 instance_values() {
   yq '[
-    .namespace, .domain, .s3.bucket, .registries.charts[].url, .registries.images[],
+    .namespace, .domain, .s3.bucket, .s3.secretName, .registries.charts[].url, .registries.images[],
     (.git.url | sub("^https://", "") | sub("/[^/]+$", "")),
-    (.services[] | select(.mode != "disabled") | (.address, .secretName))
+    (.services[] | select(.mode != "disabled") | (.address, .secretName, .databaseSecret))
   ] | map(select(. != null)) | unique | .[]' "$1"
 }
 

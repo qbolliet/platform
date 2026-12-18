@@ -1,0 +1,26 @@
+{{- /*
+Une ressource Database par base demandée. `retain` : supprimer la ressource (Application
+supprimée, projet désactivé) laisse la base et ses données en place.
+*/ -}}
+{{- $databases := (include "postgresql.databases" . | fromJson).databases -}}
+{{- range $database := $databases }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: {{ include "postgresql.databaseResourceName" (dict "release" $.Release.Name "name" $database.name) }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "postgresql.labels" $ | nindent 4 }}
+    platform/project: {{ $database.project }}
+  annotations:
+    # Après le Cluster en bonne santé
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  cluster:
+    name: {{ $.Release.Name }}
+  name: {{ $database.name }}
+  owner: {{ $database.owner }}
+  ensure: present
+  databaseReclaimPolicy: retain
+{{- end }}

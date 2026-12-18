@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Valeurs du chart ArgoCD propres à une instance, tirées de son fichier : nom d'hôte, classe
-# d'Ingress, registres de charts. À ajouter après `values.yaml`, qui porte les valeurs
-# communes. La sortie n'est pas versionnée : la recopier répéterait les valeurs d'instance.
+# d'Ingress, origines admises par la NetworkPolicy, registres de charts. À ajouter après
+# `values.yaml`, qui porte les valeurs communes. La sortie n'est pas versionnée : la recopier
+# répéterait les valeurs d'instance.
 #
 # Usage : bash bootstrap/argocd/instance-values.sh <instance> > <fichier>
 #         (INSTANCES_DIR remplace le dossier des instances, pour la CI ; outil requis : yq v4)
@@ -19,10 +20,13 @@ HOST="${HOST//'${domain}'/$(yq '.domain' "$INSTANCE")}"
 HOST="${HOST//'${name}'/$(yq '.argocd.host' "$INSTANCE")}"
 export HOST
 
-# Registres déclarés sans identifiants : ils sont publics. ArgoCD exige `enableOCI` pour tirer
-# un chart d'un registre OCI (adresse sans `https://`).
+# Origines admises jusqu'à l'interface : sans elles, la NetworkPolicy du chart n'ouvre ArgoCD
+# qu'aux pods du namespace, et l'Ingress reste sans réponse. Registres déclarés sans
+# identifiants : ils sont publics. ArgoCD exige `enableOCI` pour tirer un chart d'un registre
+# OCI (adresse sans `https://`).
 yq '{
   "ingress": {"ingressClassName": .ingress.className, "hostname": strenv(HOST)},
+  "security": {"networkPolicy": {"from": (.ingress.allowFrom // [])}},
   "argo-cd": {
     "global": {"domain": strenv(HOST)},
     "configs": {"repositories": (

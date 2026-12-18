@@ -1,0 +1,30 @@
+# Valeurs transmises par l'application racine, à ne pas renseigner ici : `platform` (instance,
+# dont `host` quand le service est exposé).
+platform: {}
+
+# Image officielle, variante `full` : pilotes PostgreSQL et S3, application d'authentification.
+# Version au moins égale à celle du client des projets (3.17). Condensat : image immuable
+image:
+  repository: ghcr.io/mlflow/mlflow
+  tag: v3.17.2-full
+  digest: sha256:f922dce73c12026ce7e6b8e3e0740a657db3162910d4368f67dddc86af8b3d10
+
+# Port du Service : il entre dans `services.mlflow.address` du fichier d'instance
+port: 5000
+workers: 2
+resources:
+  requests: {cpu: 100m, memory: 512Mi}
+  limits: {memory: 2Gi}
+
+# Préfixe des artefacts dans le bucket de l'instance. Chaque projet y range les siens sous ses
+# propres expériences, préfixées par son nom
+artifactsPrefix: platform/mlflow
+
+# Bases créées par le service PostgreSQL (rôle `mlflow`) : suivi, puis comptes de
+# l'authentification
+databases:
+  tracking: mlflow
+  auth: mlflow_auth
+
+# Droit des utilisateurs sur les expériences des autres : lecture
+defaultPermission: READ

@@ -1,0 +1,42 @@
+{{- /*
+Service interne de nom fixe (la release) : son adresse est celle que le fichier d'instance
+transmet aux projets. Interface web exposée par un Ingress quand l'instance nomme un hôte.
+*/ -}}
+{{- $service := include "mlflow.service" . | fromYaml -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mlflow.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "mlflow.selector" . | nindent 4 }}
+  ports:
+    - {name: http, port: {{ .Values.port }}, targetPort: http}
+{{- with .Values.platform.host }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $.Release.Name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "mlflow.labels" $ | nindent 4 }}
+spec:
+  ingressClassName: {{ $.Values.platform.ingressClassName }}
+  # Certificat par défaut du contrôleur, qui couvre les noms d'hôte de l'instance
+  tls:
+    - hosts: [{{ . }}]
+  rules:
+    - host: {{ . }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $.Release.Name }}
+                port: {name: http}
+{{- end }}

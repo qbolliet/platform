@@ -108,7 +108,12 @@ render_application() {
     local path
     path="$(yq "$selector | .path" "$file")"
     echo "   $name : $path (release $release)"
-    helm template "$release" "$tree/$path" --dependency-update --namespace "$namespace" "${arguments[@]}" \
+    # Dépendances du chart récupérées à part, messages de Helm sur la sortie d'erreur : avec
+    # `--dependency-update`, ils se mêlaient aux manifestes du fichier rendu, où ils formaient
+    # un document qui n'est pas une ressource (`build` exige un dépôt déclaré par `helm repo
+    # add`, `update` accepte l'adresse du chart)
+    helm dependency update "$tree/$path" >&2
+    helm template "$release" "$tree/$path" --namespace "$namespace" "${arguments[@]}" \
       > "$target/resources/$name.yaml"
   fi
 }

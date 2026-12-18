@@ -1,0 +1,54 @@
+{{- /*
+Compte sous lequel tournent les pods des workflows, au nom choisi par l'instance
+(`services.argo-workflows.serviceAccount`) : les projets l'utilisent sans le gérer. Droits du
+seul exécuteur d'Argo : suivre son pod, lire ses journaux, rendre ses résultats.
+*/ -}}
+{{- $service := required "platform.services.argo-workflows : valeurs transmises par l'application racine requises" (get (.Values.platform.services | default dict) "argo-workflows") -}}
+{{- if ne ($service.version | default "") .Values.controllerVersion -}}
+{{- fail (printf "services.argo-workflows.version : %s attendu (contrôleur épinglé dans Chart.yaml), trouvé %s" .Values.controllerVersion ($service.version | default "rien")) -}}
+{{- end -}}
+{{- $account := required "services.argo-workflows.serviceAccount : compte des workflows requis" $service.serviceAccount -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $account }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: argo-workflows-workflow
+    app.kubernetes.io/part-of: platform
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $account }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: argo-workflows-workflow
+    app.kubernetes.io/part-of: platform
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, watch, patch]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get, watch]
+  - apiGroups: [argoproj.io]
+    resources: [workflowtaskresults]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $account }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: argo-workflows-workflow
+    app.kubernetes.io/part-of: platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $account }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $account }}
+    namespace: {{ .Release.Namespace }}

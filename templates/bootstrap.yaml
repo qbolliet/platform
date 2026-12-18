@@ -11,6 +11,17 @@ supprimer elle-même.
 {{- range $registry := $instance.registries.charts }}
 {{- $sources = append $sources $registry.url }}
 {{- end }}
+{{- /* Dépôts des dépendances des charts de services `managed`, que le serveur de dépôt
+d'ArgoCD télécharge au rendu */ -}}
+{{- range $name, $service := $instance.services }}
+{{- if eq $service.mode "managed" }}
+{{- with $.Files.Get (printf "services/%s/Chart.yaml" $name) }}
+{{- range $dependency := (fromYaml .).dependencies }}
+{{- $sources = append $sources $dependency.repository }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
@@ -19,7 +30,8 @@ metadata:
   namespace: {{ $instance.namespace }}
 spec:
   description: Services partagés et projets de l'instance {{ .Values.instance }}
-  # Ce dépôt et les registres de charts de l'instance, rien d'autre
+  # Ce dépôt, les registres de charts de l'instance et les dépôts des dépendances des services
+  # managed, rien d'autre
   sourceRepos:
     {{- range $sources | uniq }}
     - {{ . }}

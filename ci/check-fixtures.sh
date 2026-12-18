@@ -2,8 +2,10 @@
 # Vérifications sur les instances fictives, après `ci/render.sh` :
 # 1. l'API reçoit les catalogues des seuls projets qui en déclarent, avec le secret de lecture
 #    choisi par le projet ;
-# 2. le chart racine refuse les déclarations dangereuses ou incomplètes. Un refus qui cesse de
-#    fonctionner ne se verrait dans aucun rendu réussi.
+# 2. le chart racine refuse les déclarations dangereuses ou incomplètes ;
+# 3. les charts des services refusent des valeurs d'instance incohérentes, et se rendent avec
+#    des valeurs fictives complètes.
+# Un refus qui cesse de fonctionner ne se verrait dans aucun rendu réussi.
 #
 # Usage : ci/check-fixtures.sh   (après ci/render.sh ; outils requis : helm, yq v4)
 set -euo pipefail
@@ -81,4 +83,62 @@ refuses "service managed sans chart" '.' "services/api/Chart.yaml n'existe pas e
 mv "$TREE/services/api/Chart.absent" "$TREE/services/api/Chart.yaml"
 
 rm -rf "$TREE/instances/refus"
+
+# Charts réels des services : refus des valeurs d'instance incohérentes. Valeurs de départ
+# fictives et complètes, modifiées par chaque contrôle (yq). Releases `base` (PostgreSQL),
+# `suivi` (MLflow) et `ordonnanceur` : aucun nom n'est celui d'une instance réelle
+SERVICE_VALUES="$(mktemp)"
+trap 'rm -f "$SERVICE_VALUES"' EXIT
+cat > "$SERVICE_VALUES" <<'VALUES'
+platform:
+  namespace: equipe-exemple
+  ingressClassName: nginx
+  s3: {bucket: donnees-exemple, endpoint: s3.example.org, region: eu-west-3, secretName: s3-services}
+  services:
+    postgresql: {mode: managed, address: base-rw, storage: 1Gi}
+    mlflow: {mode: managed, address: "http://suivi:5000", secretName: admin-suivi, databaseSecret: role-suivi}
+    argo-workflows: {mode: managed, version: "3.6", serviceAccount: workflow}
+declarations:
+  databases: [{name: catalogue, owner: exemple_writer, project: exemple, environment: prod}]
+  roles:
+    - {name: exemple_writer, access: owner, passwordSecret: exemple-writer, project: exemple}
+    - {name: exemple_reader, access: read, passwordSecret: exemple-reader, project: exemple}
+VALUES
+# Refus attendu d'un chart de service : description, service, release, modification (yq), extrait
+service_refuses() {
+  local description="$1" service="$2" release="$3" change="$4" expected="$5" output
+  if output="$(yq "$change" "$SERVICE_VALUES" | helm template "$release" "$ROOT/services/$service" \
+      --dependency-update --namespace equipe-exemple -f - 2>&1)"; then
+    echo "ERREUR: $description : accepté à tort" >&2
+    failures=$((failures + 1))
+  elif [[ "$output" != *"$expected"* ]]; then
+    echo "ERREUR: $description : refusé pour une autre raison : $output" >&2
+    failures=$((failures + 1))
+  else
+    echo "-- refusé : $description"
+  fi
+}
+service_refuses "PostgreSQL : adresse autre que son Service d'écriture" postgresql base \
+  '.platform.services.postgresql.address = "autre-rw"' "services.postgresql.address : base-rw attendu"
+service_refuses "PostgreSQL : rôle sans secret de mot de passe" postgresql base \
+  'del(.declarations.roles[0].passwordSecret)' "passwordSecret requis"
+service_refuses "PostgreSQL : base au nom réservé à MLflow" postgresql base \
+  '.declarations.databases[0].name = "mlflow"' "nom réservé à MLflow"
+service_refuses "MLflow sans PostgreSQL managed" mlflow suivi \
+  '.platform.services.postgresql.mode = "external"' "seulement avec services.postgresql en managed"
+service_refuses "MLflow : adresse autre que son Service" mlflow suivi \
+  '.platform.services.mlflow.address = "http://suivi:80"' "services.mlflow.address : http://suivi:5000 attendu"
+service_refuses "Argo Workflows : version autre que celle du contrôleur" argo-workflows ordonnanceur \
+  '.platform.services.argo-workflows.version = "3.5"' "services.argo-workflows.version : 3.6 attendu"
+# Rendu complet de chaque chart avec les valeurs de départ : aucun refus ne doit les toucher
+for pair in postgresql:base mlflow:suivi argo-workflows:ordonnanceur; do
+  if helm template "${pair#*:}" "$ROOT/services/${pair%%:*}" --dependency-update \
+      --namespace equipe-exemple -f "$SERVICE_VALUES" > /dev/null 2>&1; then
+    echo "-- rendu complet : ${pair%%:*}"
+  else
+    echo "ERREUR: ${pair%%:*} : valeurs fictives complètes refusées" >&2
+    failures=$((failures + 1))
+  fi
+done
+
 [ "$failures" -eq 0 ] || exit 1
