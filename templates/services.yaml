@@ -1,0 +1,58 @@
+{{- /*
+Une Application ArgoCD par service `managed` : le chart est le dossier `services/<nom>/` de ce
+dépôt. Il reçoit l'instance sous `platform` et, sous `declarations`, ce que les projets activés
+demandent à ce service et à lui seul.
+*/ -}}
+{{- if not .Values.bootstrap }}
+{{- $context := dict }}
+{{- include "platform.context" (dict "root" $ "context" $context) }}
+{{- $instance := $context.instance }}
+{{- $declarations := dict
+      "postgresql" (dict "databases" $context.databases "roles" $context.roles)
+      "external-secrets" (dict "secrets" $context.secrets)
+      "api" (dict "catalogs" $context.catalogs) }}
+{{- range $name, $service := $instance.services }}
+{{- if eq $service.mode "managed" }}
+{{- if not ($.Files.Get (printf "services/%s/Chart.yaml" $name)) }}
+{{- fail (printf "services.%s : mode managed impossible, services/%s/Chart.yaml n'existe pas encore" $name $name) }}
+{{- end }}
+{{- $platform := dict
+      "namespace" $instance.namespace
+      "ingressClassName" $instance.ingress.className
+      "s3" $instance.s3
+      "registries" $instance.registries
+      "services" $instance.services }}
+{{- with $service.host }}
+{{- $_ := set $platform "host" (include "platform.host" (dict "instance" $instance "name" .)) }}
+{{- end }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: service-{{ $name }}
+  namespace: {{ $instance.namespace }}
+  labels:
+    platform/service: {{ $name }}
+spec:
+  project: {{ $instance.argocd.project }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ $instance.namespace }}
+  source:
+    repoURL: {{ $instance.git.url }}
+    targetRevision: {{ $instance.git.revision | quote }}
+    path: services/{{ $name }}
+    helm:
+      releaseName: {{ $name }}
+      valuesObject:
+        platform:
+          {{- toYaml $platform | nindent 10 }}
+        {{- with get $declarations $name }}
+        declarations:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+  syncPolicy:
+    {{- include "platform.syncPolicy" (dict "sync" ($service.sync | default "manual") "prune" false) | trim | nindent 4 }}
+{{- end }}
+{{- end }}
+{{- end }}

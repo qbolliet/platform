@@ -1,0 +1,6 @@
+# Nom de l'instance à rendre : le dossier `instances/<nom>/`. Requis.
+instance: ""
+
+# Faux : Applications des services et des projets (ce que suit l'application racine).
+# Vrai : projet ArgoCD et application racine elle-même, appliqués à la main à l'amorçage.
+bootstrap: false

@@ -1,39 +1,64 @@
 # Ajout d'un projet
 
-Un projet généré par le template `armature` décrit, dans son dossier `deploy/platform/`, ce
-que son backend (et son frontend éventuel) attend du cluster. C'est un **fragment à
-reporter** ici : aucun outil ne l'applique. Le dépôt `platform` ne référence que des
-artefacts **publiés** (charts OCI, étiquettes d'image), jamais un chemin d'un autre dépôt.
+Deux gestes : copier un dossier, ajouter une ligne.
 
-## Correspondance
+🔶 signale une commande qui modifie le cluster : elle se relit avant d'être lancée.
 
-| Fragment du projet (`deploy/platform/`) | Destination dans ce dépôt | Adaptation |
-|---|---|---|
-| `application*.yaml` | `apps/<projet>-<composant>.yaml`, une Application par fichier | `metadata.namespace` et `destination.namespace` = namespace de l'instance ; `project: platform` ; valeurs `$values/projects/<projet>/…` ; aucun finaliseur ; synchronisation manuelle pour commencer |
-| `values-<composant>-<env>.yaml` | `projects/<projet>/values-<composant>-<env>.yaml` | étiquette d'image immuable, noms des secrets explicites, découverte désactivée |
-| `external-secrets.yaml` | `projects/<projet>/external-secrets/` | `secretStoreRef` du namespace ; inactif tant que le Vault n'est pas activé (`bootstrap/secrets.md`) |
-| `databases.yaml`, `roles.yaml` | `services/postgresql/` (après P-02) | bases et rôles **préfixés** par le projet ; d'ici là, base créée dans le service PostgreSQL actuel |
+## 1. Copier le dossier
 
-## Règles
+```bash
+PROJET=mon-projet
+cp -r ../$PROJET/deploy/platform projects/$PROJET
+```
 
-- **Préfixe** : tout nom porté par le projet sur une ressource partagée est préfixé par le
-  projet. Sont concernés : WorkflowTemplate, CronWorkflow, mutex, secrets, compte de
-  service, bases et rôles PostgreSQL, préfixe S3, expériences MLflow.
-- **`releaseName` explicite** sur chaque source de chart. Sinon, ArgoCD prend le nom de
-  l'Application, et les noms des ressources changeraient avec lui.
-- **Version exacte** du chart (`X.Y.Z`) et étiquette d'image immuable.
-- **Aucun secret** : seulement des noms de secrets. Inscrire chaque secret attendu dans
-  `bootstrap/secrets.md`.
-- **Aucun finaliseur de suppression en cascade**, sauf sur une Application temporaire de
-  recette rangée hors de `apps/`.
+Le dossier contient un `project.yaml` au [format du contrat](contrat-projet.md). Il ne se
+retouche pas ici : une correction se fait dans le projet, puis le dossier est recopié. Contrôle
+de la copie, à tout moment :
 
-## Étapes
+```bash
+diff -r ../$PROJET/deploy/platform projects/$PROJET
+```
 
-1. Reporter les fichiers, puis lancer la CI locale (voir le README) : rendu, schémas,
-   secrets et style doivent être verts. `ci/render.sh` rend automatiquement toute
-   Application de `apps/`.
-2. Créer les secrets attendus (`bootstrap/secrets.md`) 🔶.
-3. PR, fusion. L'application racine crée l'Application, sans la synchroniser.
-4. `argocd app diff <application>`, puis `argocd app sync <application>` 🔶.
-5. Une fois le projet validé, PR qui passe l'Application en `automated` + `selfHeal` (et
-   `prune` si le projet ne partage aucune ressource).
+## 2. Activer le projet
+
+Dans `instances/<instance>/instance.yaml`, sous `projects` :
+
+```yaml
+projects:
+  mon-projet: {environments: {cloud: {imageTag: sha-1a2b3c4}}}
+```
+
+| Clé d'un environnement | Rôle |
+|---|---|
+| `imageTag` | étiquette immuable de l'image (`sha-…` ou `X.Y.Z`), requise si le projet lit `${image.tag}` |
+| `components` | composants à déployer ; absent : tous ceux de l'environnement |
+| `versions` | version de chart par composant, à la place de celle du projet |
+| `sync` | `manual` ou `automatic`, à la place du choix du projet |
+
+`{}` suffit quand rien n'est à préciser.
+
+## 3. Vérifier, puis déployer
+
+1. Lancer la [CI locale](../README.md#ci-locale). Les Applications du projet apparaissent dans
+   `build/rendered/<instance>/applications/`.
+2. Créer les secrets que le projet attend ([`bootstrap/secrets.md`](../bootstrap/secrets.md)) 🔶.
+3. Si PostgreSQL n'est pas déployé par la plateforme, créer dans le service existant les bases
+   et les rôles déclarés par le projet 🔶 :
+
+   ```bash
+   yq '(.environments[].databases[].name, .roles[].name)' projects/$PROJET/project.yaml
+   ```
+
+4. PR, CI verte, fusion. L'application racine crée les Applications ; celles qui sont `manual`
+   ne déploient rien.
+5. `argocd app diff <application>`, puis `argocd app sync <application>` 🔶.
+
+## Désactiver un projet
+
+Retirer sa ligne du fichier d'instance ne supprime rien sur le cluster : l'Application reste en
+place, sans être mise à jour. Après vérification :
+
+1. supprimer l'Application avec `kubectl delete application <application>` 🔶, qui laisse ses
+   ressources en place. Ne pas utiliser `argocd app delete`, qui les supprime en cascade par
+   défaut ;
+2. supprimer ces ressources si elles ne servent plus 🔶.

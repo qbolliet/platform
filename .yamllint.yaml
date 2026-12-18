@@ -1,9 +1,12 @@
 # Règles yamllint du dépôt : défauts, assouplis pour des manifestes Kubernetes commentés
 extends: default
 
-# Rendus de la CI : générés, non relus
+# Rendus de la CI, générés et non relus ; gabarits Helm, qui ne sont pas du YAML valide ;
+# fichiers rendus par un projet dans son chart (DAG), copiés tels quels dans les charts de test
 ignore: |
   build/
+  templates/
+  ci/fixtures/charts/*/files/
 
 rules:
   # Lignes longues tolérées : URL, commandes et descriptions dans les commentaires

@@ -1,0 +1,5 @@
+# Chart fictif : un déploiement web sans aucune convention de la plateforme
+apiVersion: v2
+name: exemple-web
+type: application
+version: 1.4.0

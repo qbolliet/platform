@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Valeurs du chart ArgoCD propres à une instance, tirées de son fichier : nom d'hôte, classe
+# d'Ingress, registres de charts. À ajouter après `values.yaml`, qui porte les valeurs
+# communes. La sortie n'est pas versionnée : la recopier répéterait les valeurs d'instance.
+#
+# Usage : bash bootstrap/argocd/instance-values.sh <instance> > <fichier>
+#         (INSTANCES_DIR remplace le dossier des instances, pour la CI ; outil requis : yq v4)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+NAME="${1:?Usage : instance-values.sh <instance>}"
+INSTANCE="${INSTANCES_DIR:-$ROOT/instances}/$NAME/instance.yaml"
+[ -f "$INSTANCE" ] || { echo "ERREUR: $INSTANCE absent" >&2; exit 1; }
+
+# Nom d'hôte de l'interface, d'après le modèle de l'instance
+HOST="$(yq '.hostPattern' "$INSTANCE")"
+HOST="${HOST//'${namespace}'/$(yq '.namespace' "$INSTANCE")}"
+HOST="${HOST//'${domain}'/$(yq '.domain' "$INSTANCE")}"
+HOST="${HOST//'${name}'/$(yq '.argocd.host' "$INSTANCE")}"
+export HOST
+
+# Registres déclarés sans identifiants : ils sont publics. ArgoCD exige `enableOCI` pour tirer
+# un chart d'un registre OCI (adresse sans `https://`).
+yq '{
+  "ingress": {"ingressClassName": .ingress.className, "hostname": strenv(HOST)},
+  "argo-cd": {
+    "global": {"domain": strenv(HOST)},
+    "configs": {"repositories": (
+      [.registries.charts[] | {"key": .name, "value": {
+        "name": .name, "type": "helm", "url": .url,
+        "enableOCI": (.url | test("^https://") | not | tostring)
+      }}] | from_entries)}
+  }
+}' "$INSTANCE"

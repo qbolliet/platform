@@ -1,0 +1,65 @@
+# Instance de plateforme du SSP Cloud (Onyxia). Seul fichier du dépôt qui porte ces valeurs :
+# manifestes, amorçage, scripts et runbooks les y lisent. Aucune valeur de secret ici.
+# Format : `schemas/instance.schema.json`. Changer de namespace : `docs/changement-namespace.md`.
+schemaVersion: 1
+
+namespace: user-qbollietdgddi
+domain: user.lab.sspcloud.fr
+# Convention de nommage d'Onyxia : les certificats du domaine ne couvrent que cette forme
+hostPattern: "${namespace}-${name}.${domain}"
+ingress:
+  className: onyxia
+
+# Dépôt lu par ArgoCD : seul ce qui y est poussé est déployé
+git:
+  url: https://github.com/qbolliet/platform.git
+  revision: main
+
+registries:
+  charts:
+    # Registre OCI public : adresse sans préfixe `oci://`, forme attendue par ArgoCD
+    default: {name: qbolliet-charts, url: ghcr.io/qbolliet/charts}
+  images:
+    default: ghcr.io/qbolliet
+
+s3:
+  bucket: qbollietdgddi
+  endpoint: minio.lab.sspcloud.fr
+  region: us-east-1
+
+argocd:
+  project: platform
+  rootApplication: platform
+  host: argo-cd
+
+# Services partagés : `managed` (déployé par `services/<nom>/`), `external` (fourni hors de ce
+# dépôt) ou `disabled`. PostgreSQL, MLflow et Argo Workflows sont aujourd'hui des services
+# lancés depuis l'interface d'Onyxia.
+services:
+  postgresql:
+    mode: external
+    # Secret de découverte du service Onyxia. L'adresse n'est pas relevée ici : les projets
+    # la lisent dans leur propre secret (`PGHOST`)
+    secretName: discoverable-postgresql-cnpg-82431
+  mlflow:
+    mode: external
+    # Adresse interne au cluster, joignable par les pods du namespace
+    address: http://mlflow-284750
+    secretName: discoverable-mlflow-284750
+  argo-workflows:
+    mode: external
+    # Version mineure du contrôleur : elle décide de la forme des CronWorkflow
+    version: "3.6"
+    # Compte créé par le service Onyxia, que les projets utilisent sans le gérer
+    serviceAccount: workflow
+  external-secrets: {mode: disabled}
+  api: {mode: disabled}
+  portal: {mode: disabled}
+
+# Projets activés : un dossier de `projects/` chacun. Déployer une version, c'est changer ici
+# `imageTag` (étiquette immuable) ou `versions` (version du chart d'un composant).
+projects:
+  trade-analysis:
+    environments:
+      cloud: {imageTag: sha-d865ada}
+      demo: {imageTag: sha-d865ada}

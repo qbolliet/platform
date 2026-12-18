@@ -1,0 +1,39 @@
+# Instance fictive : tout diffère de l'instance réelle. Les projets doivent s'y rendre sans
+# retouche, et aucune valeur de l'instance réelle ne doit apparaître dans le résultat.
+schemaVersion: 1
+namespace: equipe-exemple
+domain: apps.example.org
+hostPattern: "${name}.${namespace}.${domain}"
+ingress: {className: nginx}
+git:
+  url: https://gitlab.example.org/equipe/platform.git
+  revision: production
+registries:
+  charts:
+    default: {name: charts-exemple, url: registry.example.org/equipe/charts}
+  images:
+    default: registry.example.org/equipe
+s3:
+  bucket: donnees-exemple
+  endpoint: s3.example.org
+  region: eu-west-3
+argocd: {project: equipe, rootApplication: racine, host: deploiement}
+services:
+  postgresql: {mode: managed, secretName: postgresql-admin}
+  mlflow: {mode: external, address: "https://mlflow.example.org", secretName: mlflow-externe}
+  argo-workflows: {mode: external, version: "3.5.8", serviceAccount: argo-exemple}
+  external-secrets: {mode: managed}
+  api: {mode: managed, host: api, sync: automatic}
+  portal: {mode: disabled}
+projects:
+  exemple-api:
+    environments:
+      prod: {}
+  # Projet généré par le template armature, déclaration copiée sans retouche
+  forecast-toy:
+    environments:
+      cloud: {imageTag: 0.1.0}
+  trade-analysis:
+    environments:
+      cloud: {imageTag: 1.2.3}
+      demo: {imageTag: sha-0123abc, sync: automatic}

@@ -1,0 +1,16 @@
+# Projet fictif sans `armature`, ni base, ni API : un site web déployé par un chart quelconque,
+# dont les noms de valeurs ne doivent rien à ceux de la plateforme
+contractVersion: 1
+name: exemple-web
+components:
+  site:
+    chart: {name: exemple-web, version: 1.4.0}
+    instanceValues:
+      container: "${registries.images.default}/site:${image.tag}"
+      public: {fqdn: "${host}", class: "${ingress.className}"}
+environments:
+  prod:
+    sync: automatic
+    prune: true
+    components:
+      site: {release: site, host: www, valueFiles: [values/prod.yaml]}

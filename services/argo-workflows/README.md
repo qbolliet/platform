@@ -1,25 +1,21 @@
 # Argo Workflows
 
-## État actuel : service Onyxia
+Exécution et planification des pipelines. Chart à écrire ici.
 
-| Élément | Valeur |
-|---|---|
-| Release | `argo-workflows-470615`, chart `argo-workflows-1.0.7` (`inseefrlab/helm-charts-automation`, enveloppe d'argo-helm 0.45.x) |
-| Contrôleur | `quay.io/argoproj/workflow-controller:v3.6.10`, lancé avec `--namespaced` ; CRD préinstallées sur le cluster |
-| Compte de service | `workflow` (avec Role et RoleBinding `workflow`), créé par la release. Les projets l'utilisent sans le gérer (`serviceAccount.create: false`) |
-| Version déclarée par les projets | `argo.version: "3.6"` (forme `schedules` des CronWorkflow) |
+**Cible** : un contrôleur limité au namespace (`--namespaced`), partagé par les projets. Les CRD
+doivent déjà exister sur le cluster : les installer demande des droits hors du namespace.
 
-Argo Workflows n'a pas de Secret de découverte. Sa version se lit sur l'image du Deployment
-du contrôleur :
+À renseigner dans l'instance quel que soit le mode, car les charts des projets en dépendent :
+
+- `version` : version mineure du contrôleur. Elle décide de la forme des CronWorkflow
+  (`schedules` à partir de la 3.6, `schedule` avant) ;
+- `serviceAccount` : compte sous lequel tournent les pods des workflows. Les projets l'utilisent
+  sans le gérer.
+
+La version se lit sur l'image du contrôleur :
 
 ```bash
-kubectl get deployment -n user-qbollietdgddi \
+NS=$(yq '.namespace' instances/ssp-cloud/instance.yaml)
+kubectl get deployment -n "$NS" \
   -o jsonpath='{range .items[*]}{.metadata.name}{" "}{..image}{"\n"}{end}' | grep workflow-controller
 ```
-
-## Cible (P-02, si possible)
-
-Un contrôleur namespacé, partagé par les projets du namespace, chart épinglé à la version
-relevée sur le cluster, déclaré ici et synchronisé par ArgoCD (`automated` + `selfHeal`). Le
-compte de service `workflow` et ses droits doivent survivre à la migration : les ressources
-de chaque projet y font référence.

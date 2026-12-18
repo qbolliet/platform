@@ -1,0 +1,11 @@
+# Seuls `instances/`, `projects/` et `services/` sont lus par le chart racine
+.git/
+.github/
+bootstrap/
+build/
+ci/
+docs/
+schemas/
+*.md
+.gitignore
+.yamllint.yaml

@@ -1,0 +1,61 @@
+{{- /*
+Projet ArgoCD et application racine, appliqués à la main à l'amorçage (`bootstrap: true`). Ils
+ne font pas partie de ce que la racine synchronise : elle ne peut ni s'élargir des droits ni se
+supprimer elle-même.
+*/ -}}
+{{- if .Values.bootstrap }}
+{{- $context := dict }}
+{{- include "platform.context" (dict "root" $ "context" $context) }}
+{{- $instance := $context.instance }}
+{{- $sources := list $instance.git.url }}
+{{- range $registry := $instance.registries.charts }}
+{{- $sources = append $sources $registry.url }}
+{{- end }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ $instance.argocd.project }}
+  namespace: {{ $instance.namespace }}
+spec:
+  description: Services partagés et projets de l'instance {{ .Values.instance }}
+  # Ce dépôt et les registres de charts de l'instance, rien d'autre
+  sourceRepos:
+    {{- range $sources | uniq }}
+    - {{ . }}
+    {{- end }}
+  # Le seul namespace de l'instance, sur le cluster local
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: {{ $instance.namespace }}
+  # Liste vide : toute ressource cluster-scoped est refusée
+  clusterResourceWhitelist: []
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ $instance.argocd.rootApplication }}
+  namespace: {{ $instance.namespace }}
+spec:
+  project: {{ $instance.argocd.project }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ $instance.namespace }}
+  source:
+    repoURL: {{ $instance.git.url }}
+    targetRevision: {{ $instance.git.revision | quote }}
+    path: .
+    helm:
+      releaseName: platform
+      valuesObject:
+        instance: {{ .Values.instance }}
+  # La racine ne gère que des objets Application : sa synchronisation automatique ne déploie
+  # aucune ressource de projet. Sans élagage : désactiver un projet laisse son Application en
+  # place, à supprimer à la main après vérification.
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+    syncOptions:
+      - CreateNamespace=false
+{{- end }}
