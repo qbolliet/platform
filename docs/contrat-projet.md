@@ -43,13 +43,34 @@ les connaît pas : elle remplace seulement les variables.
 | `environments.<nom>.components.<nom>` | `release` (nom Helm, dont dépendent les noms des ressources), `host` (nom court d'exposition web), `valueFiles` (du moins au plus prioritaire), `instanceValues` (prioritaires sur celles du composant) |
 | `environments.<nom>.sync`, `prune` | `manual` (défaut) ou `automatic` ; élagage, faux par défaut |
 | `environments.<nom>.databases` | bases PostgreSQL : `name`, `owner` (un rôle déclaré) |
-| `environments.<nom>.api.catalogs` | **facultatif** : catalogues exposés à l'API, avec `database`, `dataPath` et `schemas` |
+| `environments.<nom>.api.catalogs` | **facultatif** : catalogues exposés à l'API, avec `database`, `dataPath`, `schemas` et `postgres` (compte de lecture, ci-dessous) |
 | `roles` | rôles PostgreSQL : `name`, `access` (`owner` ou `read`), `connectionLimit`, `passwordSecret` |
 | `secrets` | secrets attendus : `name`, `keys`, et au besoin `components` et `environments` qui les lisent. Jamais de valeur |
 
 `databases`, `roles`, `secrets` et `api` sont transmis aux services PostgreSQL, External Secrets
 et API quand la plateforme les déploie (`managed`). Sinon, ils servent de liste de ce qu'il faut
 créer à la main.
+
+### Compte de lecture d'un catalogue exposé
+
+L'API lit chaque catalogue avec un rôle PostgreSQL en lecture seule. `postgres` nomme le secret
+de ce compte et ses clés :
+
+```yaml
+api:
+  catalogs:
+    exemple_serving:
+      database: exemple_serving
+      dataPath: "s3://${s3.bucket}/exemple/serving/"
+      schemas: [previsions]
+      postgres: {existingSecret: exemple-reader-password, userKey: username, passwordKey: password}
+```
+
+`existingSecret` doit être le `passwordSecret` d'un rôle `access: read` du projet, ou un secret
+qu'il déclare : le rendu échoue sinon, pour que l'API ne reçoive jamais le compte d'écriture.
+`userKey` et `passwordKey` valent par défaut `username` et `password`, les clés du secret que
+l'opérateur PostgreSQL tient pour un rôle. Sans `postgres`, le service API choisit lui-même son
+compte.
 
 ## Valeurs d'instance
 

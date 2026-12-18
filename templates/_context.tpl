@@ -232,6 +232,18 @@ Inventaire de l'instance. Entrée : root, context (à remplir). Clés remplies :
 {{- if not (has $catalog.database $environmentDatabases) -}}
 {{- fail (printf "%s : catalogue %s, base non déclarée, %s" $where $catalogName $catalog.database) -}}
 {{- end -}}
+{{- /* Compte de lecture de l'API : secret d'un rôle en lecture seule, ou secret déclaré par le
+projet. Un secret d'écriture donnerait à l'API plus de droits qu'il ne lui en faut */ -}}
+{{- with $catalog.postgres -}}
+{{- $readSecrets := list -}}
+{{- range $role := $project.roles -}}
+{{- if eq $role.access "read" }}{{ $readSecrets = append $readSecrets $role.passwordSecret }}{{ end -}}
+{{- end -}}
+{{- range $secret := $project.secrets }}{{ $readSecrets = append $readSecrets $secret.name }}{{ end -}}
+{{- if not (has .existingSecret $readSecrets) -}}
+{{- fail (printf "%s : catalogue %s, secret de lecture ni rôle access: read ni secret déclaré, %s" $where $catalogName .existingSecret) -}}
+{{- end -}}
+{{- end -}}
 {{- include "platform.claim" (dict "registry" $catalogOwners "key" $catalogName "owner" $where "what" "Catalogue de l'API") -}}
 {{- $_ := set $catalogs $catalogName (include "platform.interpolate" (dict "value" $catalog "variables" $variables "where" $where) | fromJson) -}}
 {{- end -}}
