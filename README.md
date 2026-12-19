@@ -20,7 +20,7 @@ instances/<nom>/instance.yaml   tout ce qui distingue une installation d'une aut
 projects/<projet>/              copie du dossier deploy/platform/ du projet
 ├── project.yaml                composants, environnements, bases, rôles, secrets
 └── values/                     fichiers de valeurs cités par project.yaml
-services/<service>/             services partagés : emplacement de leurs charts, à écrire
+services/<service>/             services partagés : chart et README de chacun
 Chart.yaml, templates/          chart racine : déduit les Applications de l'instance
 schemas/                        formats d'un projet et d'une instance (JSON Schema)
 bootstrap/                      amorçage, seule étape appliquée à la main
@@ -41,6 +41,22 @@ ls build/rendered/ssp-cloud/resources/      # ce que crée chaque Application
 
 Une Application s'appelle `<projet>-<composant>-<environnement>`, ou `service-<service>`.
 
+### État de l'instance `ssp-cloud` (2026-12-19)
+
+| Élément | État |
+|---|---|
+| ArgoCD | installé par l'[amorçage](docs/amorcage.md) ; racine `platform` synchronisée automatiquement |
+| `service-postgresql` | PostgreSQL 17, synchronisation automatique ; sauvegarde quotidienne et archivage continu sur S3, restauration essayée le 2026-12-19 |
+| `service-mlflow` | MLflow 3.17, synchronisation automatique |
+| `service-argo-workflows` | contrôleur 3.6, sans interface web, synchronisation automatique |
+| `trade-analysis-*` | déclarées, pas encore synchronisées (OutOfSync) |
+| autres services | `disabled` |
+
+Catalogues présents : les trois catalogues `demo_*` de `trade-analysis`, recopiés de l'ancien
+serveur. Les bases de production et `demo_serving` sont vides. Les anciens services PostgreSQL
+et MLflow lancés depuis Onyxia tournent encore. Ils ne sont plus lus par aucun secret de
+projet, et leur retrait reste à faire.
+
 ## Runbooks
 
 | Besoin | Page |
@@ -51,6 +67,7 @@ Une Application s'appelle `<projet>-<composant>-<environnement>`, ou `service-<s
 | Choisir les services, ou en fournir un de l'extérieur | [Services](services/README.md) |
 | Installer ArgoCD et l'application racine | [Amorçage](docs/amorcage.md) |
 | Créer les secrets | [Secrets](bootstrap/secrets.md) |
+| Contrôler la sauvegarde, restaurer PostgreSQL | [Sauvegarde et restauration](docs/sauvegarde-restauration.md) |
 | Déployer une version, la recetter en `demo` | [Montée de version](docs/montee-de-version.md) |
 | Revenir en arrière | [Retour arrière](docs/retour-arriere.md) |
 | Changer de namespace, de bucket ou d'hébergeur git | [Changement de namespace](docs/changement-namespace.md) |
