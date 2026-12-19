@@ -8,8 +8,9 @@
 # 2. ressource `Secret` portant `data` ou `stringData` ;
 # 3. clé sensible (mot de passe, jeton, clé secrète, clé d'API…) suivie d'une valeur
 #    littérale. Valeurs admises : vide, marqueur `<…>`, points de suspension `…`,
-#    expansion shell `$…`, référence en ligne `{…}`, nom de clé en majuscules (référence
-#    à la clé d'un secret), booléen ;
+#    expansion shell `$…`, substitution de processus `<(…)` (valeur lue d'une commande, sans
+#    passer par l'écran), référence en ligne `{…}`, nom de clé en majuscules (référence à la
+#    clé d'un secret), booléen ;
 # 4. chaîne longue d'allure base64 (≥ 32 caractères, majuscules, minuscules et chiffres
 #    mêlés), hors URL et condensats `sha256:` ; un condensat git (hexadécimal minuscule)
 #    n'est pas visé.
@@ -38,7 +39,7 @@ fi
 upper_key='[A-Z0-9_]*(PASSWORD|PASSWD|SECRET|TOKEN|_KEY|PRIVATE)[A-Z0-9_]*'
 lower_key='(password|passwd|token|secret|apiKey|api_key|admin\.password|secretKey|privateKey)'
 # Valeur admise après retrait des guillemets
-allowed_value='^($|<[^>]*>|.*….*|\$.*|\{.*|[A-Z][A-Z0-9_]*|true|false|null)$'
+allowed_value='^($|<[^>]*>|<\(.*|.*….*|\$.*|\{.*|[A-Z][A-Z0-9_]*|true|false|null)$'
 
 for file in "${files[@]}"; do
   [ -f "$file" ] || continue
