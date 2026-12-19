@@ -6,6 +6,9 @@ compris celles de MLflow et des autres projets.
 Un Job par rôle propriétaire, connecté avec ce rôle : il accorde les droits sur les objets
 existants, et des droits par défaut sur ceux qu'il créera (tables d'un catalogue écrites plus
 tard, bases restaurées sous ce rôle). Relancé après chaque synchronisation ; idempotent.
+
+Bloc DO délimité par une étiquette nommée (`$droits$`) : dans `args`, Kubernetes réduit `$$` à
+`$` (échappement de sa substitution `$(VAR)`), même dans un here-document entre apostrophes.
 */ -}}
 {{- $roles := (include "postgresql.roles" . | fromJson).roles -}}
 {{- $databases := (include "postgresql.databases" . | fromJson).databases -}}
@@ -69,7 +72,7 @@ spec:
               ALTER DEFAULT PRIVILEGES GRANT USAGE ON SCHEMAS TO "{{ $reader }}";
               ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO "{{ $reader }}";
               ALTER DEFAULT PRIVILEGES GRANT SELECT ON SEQUENCES TO "{{ $reader }}";
-              DO $$
+              DO $droits$
               DECLARE s name;
               BEGIN
                 FOR s IN SELECT nspname FROM pg_namespace
@@ -80,7 +83,7 @@ spec:
                   EXECUTE format('GRANT SELECT ON ALL TABLES IN SCHEMA %I TO %I', s, '{{ $reader }}');
                 END LOOP;
               END
-              $$;
+              $droits$;
               {{- end }}
               SQL
               echo "droits de lecture accordés : {{ $database }}"
