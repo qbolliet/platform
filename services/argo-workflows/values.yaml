@@ -5,6 +5,18 @@ platform: {}
 # d'instance doit la dire, car les charts des projets en déduisent la forme des CronWorkflow
 controllerVersion: "3.6"
 
+# Interface web (serveur Argo), déployée seulement quand le fichier d'instance nomme un hôte
+# (`services.argo-workflows.host`) : `templates/server.yaml`. Image à la version du contrôleur,
+# vérifiée au rendu
+ui:
+  image:
+    repository: quay.io/argoproj/argocli
+    tag: v3.6.10
+  port: 2746
+  resources:
+    requests: {cpu: 20m, memory: 64Mi}
+    limits: {memory: 256Mi}
+
 # Chart argo-helm, en dépendance
 argo-workflows:
   # Rôles et liaisons limités au namespace : aucune ressource cluster-scoped, que l'AppProject
@@ -13,7 +25,8 @@ argo-workflows:
   crds:
     install: false
   createAggregateRoles: false
-  # Contrôleur seul : aucune interface web, l'état des workflows se lit par kubectl et ArgoCD
+  # Serveur du sous-chart désactivé : ses valeurs ne peuvent pas dépendre du fichier
+  # d'instance. Interface web écrite dans ce chart-ci (`ui` ci-dessus), facultative
   server:
     enabled: false
   # Compte des workflows créé par ce chart-ci (`templates/`), sous le nom fixé par l'instance

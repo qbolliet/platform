@@ -1,0 +1,148 @@
+{{- /*
+Interface web d'Argo Workflows, facultative : rendue seulement quand le fichier d'instance
+nomme un hôte (`services.argo-workflows.host`, transmis en `platform.host`). Sans hôte, le
+contrôleur reste seul.
+
+Authentification `client` : chaque utilisateur se connecte avec son propre jeton Kubernetes,
+et l'interface n'agit qu'avec les droits de ce jeton. Le mode `server`, celui du service
+Onyxia, ouvrirait à quiconque atteint l'adresse publique tout ce que le compte du serveur peut
+faire. Le compte du serveur ne lit donc que la configuration du contrôleur.
+*/ -}}
+{{- with .Values.platform.host }}
+{{- $host := . }}
+{{- $prefix := printf "v%s." $.Values.controllerVersion }}
+{{- if not (hasPrefix $prefix $.Values.ui.image.tag) }}
+{{- fail (printf "ui.image.tag : version %s.x du contrôleur attendue, trouvé %s" $.Values.controllerVersion $.Values.ui.image.tag) }}
+{{- end }}
+{{- $name := include "argo-workflows-platform.serverName" $ }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "argo-workflows-platform.serverLabels" $ | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "argo-workflows-platform.serverLabels" $ | nindent 4 }}
+rules:
+  # Configuration du contrôleur, suivie par le serveur ; tout le reste passe par le jeton de
+  # l'utilisateur
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "argo-workflows-platform.serverLabels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $.Release.Namespace }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "argo-workflows-platform.serverLabels" $ | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "argo-workflows-platform.serverSelector" $ | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "argo-workflows-platform.serverLabels" $ | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $name }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: argo-server
+          image: {{ printf "%s:%s" $.Values.ui.image.repository $.Values.ui.image.tag }}
+          # Arguments du chart argo-helm, en mode `client` ; TLS terminé par l'Ingress
+          args:
+            - server
+            - {{ printf "--configmap=%s-workflow-controller-configmap" (include "argo-workflows-platform.controllerFullname" $) }}
+            - --auth-mode=client
+            - --secure=false
+            - --namespaced
+            - --loglevel=info
+            - --log-format=text
+          env:
+            - {name: IN_CLUSTER, value: "true"}
+            - name: ARGO_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+            - {name: ARGO_BASE_HREF, value: /}
+          ports:
+            - {name: web, containerPort: {{ $.Values.ui.port }}}
+          readinessProbe:
+            httpGet: {path: /, port: web}
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            {{- toYaml $.Values.ui.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "argo-workflows-platform.serverLabels" $ | nindent 4 }}
+spec:
+  selector:
+    {{- include "argo-workflows-platform.serverSelector" $ | nindent 4 }}
+  ports:
+    - {name: web, port: {{ $.Values.ui.port }}, targetPort: web}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "argo-workflows-platform.serverLabels" $ | nindent 4 }}
+spec:
+  ingressClassName: {{ $.Values.platform.ingressClassName }}
+  # Certificat par défaut du contrôleur, qui couvre les noms d'hôte de l'instance
+  tls:
+    - hosts: [{{ $host }}]
+  rules:
+    - host: {{ $host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port: {name: web}
+{{- end }}

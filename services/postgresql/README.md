@@ -58,3 +58,6 @@ NS=$(yq '.namespace' instances/ssp-cloud/instance.yaml)
 kubectl get pods -n "$NS" -l cnpg.io/cluster -o jsonpath='{..metadata.annotations.cnpg\.io/operatorVersion}'
 kubectl auth can-i create objectstores.barmancloud.cnpg.io -n "$NS"
 ```
+
+Contrôle de la sauvegarde, essai de restauration et restauration de données perdues :
+[runbook](../../docs/sauvegarde-restauration.md).

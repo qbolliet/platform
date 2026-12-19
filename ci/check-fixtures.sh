@@ -4,10 +4,10 @@
 #    choisi par le projet ;
 # 2. le chart racine refuse les déclarations dangereuses ou incomplètes ;
 # 3. les charts des services refusent des valeurs d'instance incohérentes, et se rendent avec
-#    des valeurs fictives complètes.
+#    des valeurs fictives complètes, y compris l'interface web facultative d'Argo Workflows.
 # Un refus qui cesse de fonctionner ne se verrait dans aucun rendu réussi.
 #
-# Usage : ci/check-fixtures.sh   (après ci/render.sh ; outils requis : helm, yq v4)
+# Usage : ci/check-fixtures.sh   (après ci/render.sh ; outils requis : helm, yq v4, kubeconform)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -130,6 +130,8 @@ service_refuses "MLflow : adresse autre que son Service" mlflow suivi \
   '.platform.services.mlflow.address = "http://suivi:80"' "services.mlflow.address : http://suivi:5000 attendu"
 service_refuses "Argo Workflows : version autre que celle du contrôleur" argo-workflows ordonnanceur \
   '.platform.services.argo-workflows.version = "3.5"' "services.argo-workflows.version : 3.6 attendu"
+service_refuses "Argo Workflows : interface à une autre version que le contrôleur" argo-workflows ordonnanceur \
+  '.platform.host = "flux.example.org" | .ui.image.tag = "v3.7.0"' "ui.image.tag : version 3.6.x du contrôleur attendue"
 # Rendu complet de chaque chart avec les valeurs de départ : aucun refus ne doit les toucher
 for pair in postgresql:base mlflow:suivi argo-workflows:ordonnanceur; do
   if helm template "${pair#*:}" "$ROOT/services/${pair%%:*}" --dependency-update \
@@ -140,5 +142,20 @@ for pair in postgresql:base mlflow:suivi argo-workflows:ordonnanceur; do
     failures=$((failures + 1))
   fi
 done
+
+# Interface web d'Argo Workflows, rendue seulement avec un hôte : présence des ressources et
+# schémas Kubernetes (le rendu de l'instance réelle peut ne pas l'inclure)
+UI_RENDER="$(mktemp)"
+trap 'rm -f "$SERVICE_VALUES" "$UI_RENDER"' EXIT
+if yq '.platform.host = "flux.example.org"' "$SERVICE_VALUES" | helm template ordonnanceur \
+    "$ROOT/services/argo-workflows" --dependency-update --namespace equipe-exemple -f - > "$UI_RENDER" 2>&1 \
+  && [ "$(yq -N 'select(.metadata.name == "ordonnanceur-argo-workflows-server") | .kind' "$UI_RENDER" | sort | tr '\n' ' ')" \
+    = "Deployment Ingress Role RoleBinding Service ServiceAccount " ] \
+  && kubeconform -strict -kubernetes-version "${KUBERNETES_VERSION:-1.31.0}" "$UI_RENDER" > /dev/null; then
+  echo "-- rendu complet : argo-workflows avec interface web"
+else
+  echo "ERREUR: argo-workflows : interface web absente ou invalide avec un hôte" >&2
+  failures=$((failures + 1))
+fi
 
 [ "$failures" -eq 0 ] || exit 1
