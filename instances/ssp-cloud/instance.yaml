@@ -16,6 +16,9 @@ ingress:
     - ipBlock: {cidr: 10.233.111.0/32}
     - ipBlock: {cidr: 10.233.116.0/32}
     - ipBlock: {cidr: 10.233.108.0/32}
+  # Contrôleur d'Ingress du SSP Cloud sans publication d'adresse dans le statut des Ingress :
+  # ArgoCD les tiendrait pour « Progressing » sans fin
+  publishesStatus: false
 
 # Dépôt lu par ArgoCD : seul ce qui y est poussé est déployé
 git:
@@ -48,6 +51,9 @@ argocd:
 services:
   postgresql:
     mode: managed
+    # Synchronisation automatique, première synchronisation validée : écarts corrigés
+    # (selfHeal), aucune suppression de ressource (prune désactivé pour les services)
+    sync: automatic
     # Service d'écriture du Cluster, que les projets reçoivent dans leur secret (`PGHOST`)
     address: postgresql-rw
     # Volume des données : métadonnées des catalogues DuckLake complets de la production, et
@@ -55,6 +61,9 @@ services:
     storage: 20Gi
   mlflow:
     mode: managed
+    # Synchronisation automatique, première synchronisation validée : écarts corrigés
+    # (selfHeal), aucune suppression de ressource (prune désactivé pour les services)
+    sync: automatic
     # Adresse interne au cluster, joignable par les pods du namespace
     address: http://mlflow:5000
     # Interface web, derrière l'authentification de MLflow

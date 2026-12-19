@@ -24,6 +24,10 @@
           "description": "Origines du trafic de l'Ingress, au format `from` d'une NetworkPolicy. Requis quand le cluster isole les pods des services exposés.",
           "type": "array",
           "items": {"type": "object", "minProperties": 1}
+        },
+        "publishesStatus": {
+          "description": "Le contrôleur d'Ingress publie-t-il l'adresse dans le statut des Ingress ? `false` : ArgoCD tient un Ingress pour sain sans cette adresse. Défaut : true.",
+          "type": "boolean"
         }
       }
     },

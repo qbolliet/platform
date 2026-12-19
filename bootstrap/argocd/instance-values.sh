@@ -23,16 +23,28 @@ export HOST
 # Origines admises jusqu'à l'interface : sans elles, la NetworkPolicy du chart n'ouvre ArgoCD
 # qu'aux pods du namespace, et l'Ingress reste sans réponse. Registres déclarés sans
 # identifiants : ils sont publics. ArgoCD exige `enableOCI` pour tirer un chart d'un registre
-# OCI (adresse sans `https://`).
+# OCI (adresse sans `https://`). Contrôleur d'Ingress sans publication d'adresse
+# (`ingress.publishesStatus: false`) : Ingress tenu pour sain sans elle, sinon ArgoCD le
+# laisse en « Progressing » sans fin.
+export INGRESS_HEALTH='hs = {}
+hs.status = "Healthy"
+hs.message = "Adresse non publiée par le contrôleur d'"'"'Ingress de l'"'"'instance"
+return hs'
 yq '{
   "ingress": {"ingressClassName": .ingress.className, "hostname": strenv(HOST)},
   "security": {"networkPolicy": {"from": (.ingress.allowFrom // [])}},
   "argo-cd": {
     "global": {"domain": strenv(HOST)},
-    "configs": {"repositories": (
-      [.registries.charts[] | {"key": .name, "value": {
-        "name": .name, "type": "helm", "url": .url,
-        "enableOCI": (.url | test("^https://") | not | tostring)
-      }}] | from_entries)}
+    "configs": {
+      "repositories": (
+        [.registries.charts[] | {"key": .name, "value": {
+          "name": .name, "type": "helm", "url": .url,
+          "enableOCI": (.url | test("^https://") | not | tostring)
+        }}] | from_entries),
+      "cm": (
+        [{"key": "resource.customizations.health.networking.k8s.io_Ingress",
+          "value": strenv(INGRESS_HEALTH), "keep": (.ingress.publishesStatus == false)}]
+        | map(select(.keep) | del(.keep)) | from_entries)
+    }
   }
 }' "$INSTANCE"
