@@ -75,10 +75,15 @@ services:
     databaseSecret: mlflow-database
   argo-workflows:
     mode: managed
+    # Synchronisation automatique, première synchronisation validée : écarts corrigés
+    # (selfHeal), aucune suppression de ressource (prune désactivé pour les services)
+    sync: automatic
     # Version mineure du contrôleur : elle décide de la forme des CronWorkflow
     version: "3.6"
     # Compte sous lequel tournent les pods des workflows, créé par le service
     serviceAccount: workflow
+    # Contrôleur seul, sans interface web : `host` (nom court) l'ajouterait, avec connexion par
+    # jeton Kubernetes (services/argo-workflows/README.md)
   external-secrets: {mode: disabled}
   api: {mode: disabled}
   portal: {mode: disabled}
