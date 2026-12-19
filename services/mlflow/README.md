@@ -18,6 +18,12 @@ chaque rendu, ce qui la changerait à chaque synchronisation d'ArgoCD.
 
 Exige `services.postgresql` en `managed` : c'est lui qui crée le rôle `mlflow` et ses deux bases.
 
+Exécuteur de tâches du serveur désactivé (`MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false`). Il ne sert
+qu'aux fonctions GenAI : évaluateurs, optimisation de prompts, `genai.evaluate` côté serveur.
+Actif, il lance sept processus d'environ 250 Mi chacun. Le conteneur dépasse alors sa limite
+mémoire dès la première requête. Le réactiver suppose de relever `resources.limits.memory`
+d'environ 2 Gi.
+
 ## Valeurs du fichier d'instance
 
 | Champ | Contenu |

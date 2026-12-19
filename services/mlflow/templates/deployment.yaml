@@ -48,6 +48,10 @@ spec:
             - name: MLFLOW_FLASK_SERVER_SECRET_KEY
               valueFrom: {secretKeyRef: {name: {{ $service.secretName }}, key: flask-secret-key}}
             - {name: MLFLOW_AUTH_CONFIG_PATH, value: /tmp/mlflow/basic_auth.ini}
+            # Exécuteur de tâches du serveur désactivé : réservé aux fonctions GenAI (évaluateurs,
+            # optimisation de prompts), il lance sept processus d'environ 250 Mi chacun et dépasse
+            # la limite mémoire dès la première requête
+            - {name: MLFLOW_SERVER_ENABLE_JOB_EXECUTION, value: "false"}
             # Artefacts servis par le serveur : seuls ses pods ont besoin des clés S3
             - {name: MLFLOW_S3_ENDPOINT_URL, value: {{ printf "https://%s" $s3.endpoint | quote }}}
             - {name: AWS_DEFAULT_REGION, value: {{ $s3.region | quote }}}
